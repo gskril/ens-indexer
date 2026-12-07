@@ -1,0 +1,3 @@
+# esbuild uses the platform binary shipped as an optional dependency.
+allowBuilds:
+  esbuild: false
