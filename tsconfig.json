@@ -13,10 +13,12 @@
 
     // Language and environment
     "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
     "module": "ESNext",
     "noEmit": true,
-    "lib": ["ES2022"],
-    "target": "ES2022",
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "types": ["bun"],
 
     // Skip type checking for node modules
     "skipLibCheck": true

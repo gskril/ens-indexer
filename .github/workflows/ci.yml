@@ -13,26 +13,22 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  compile:
-    name: Compile
+  check:
+    name: Typecheck and test
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
 
-      - uses: pnpm/action-setup@v6
-
-      - uses: actions/setup-node@v7
+      - uses: oven-sh/setup-bun@v2
         with:
-          node-version: 22
-          cache: pnpm
+          bun-version: 1.4.4
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: bun install --frozen-lockfile
 
-      # Ponder builds at runtime and has no standalone build command.
-      - name: Generate Ponder types
-        run: pnpm codegen
+      - name: Typecheck
+        run: bun run typecheck
 
-      - name: Compile TypeScript
-        run: pnpm typecheck
+      - name: Test
+        run: bun test

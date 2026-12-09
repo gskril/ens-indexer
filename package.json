@@ -4,29 +4,22 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "ponder dev",
-    "start": "ponder start",
-    "codegen": "ponder codegen",
-    "lint": "eslint . --ext .ts",
-    "typecheck": "tsc"
+    "start": "bun src/index.ts",
+    "dev": "bun --watch src/index.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test"
   },
   "dependencies": {
-    "@ponder/utils": "^0.3.1",
+    "@gregskril/evm-indexer": "https://pkg.pr.new/gskril/evm-indexer/@gregskril/evm-indexer@f6b17a2",
     "hono": "^4.13.24",
-    "ponder": "^0.18.9",
+    "kysely": "^0.29.9",
     "viem": "^2.58.10"
   },
   "devDependencies": {
-    "@types/node": "^22.20.7",
-    "@typescript-eslint/eslint-plugin": "^6.21.0",
-    "@typescript-eslint/parser": "^6.21.0",
-    "eslint": "^8.57.1",
-    "eslint-config-ponder": "^0.18.2",
+    "@types/bun": "^1.4.4",
     "typescript": "^5.9.3"
   },
-  "packageManager": "pnpm@12.26.0",
   "engines": {
-    "node": ">=22.14",
-    "pnpm": ">=12.26.0"
+    "bun": ">=1.4"
   }
 }
