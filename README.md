@@ -13,6 +13,14 @@ Indexes the following contracts on Ethereum mainnet, as configured in [`src/inde
 | ETH Registrar Controller V3     | 0x59E16fcCd424Cc24e280Be16E11Bcd56fb0CE547 |
 | Name Wrapper                    | 0xD4416b13d2b3a9aBae7AcD5D6C2BbDBE25686401 |
 
+And ENSv2, live on mainnet since October 2026:
+
+| Name                            | Contract Address                           |
+| ------------------------------- | ------------------------------------------ |
+| Root Registry                   | 0x2553c09bE6447BeFfdB86FA622ad41fB8f77A91e |
+| ETH Registry                    | 0xf60aba43E1f7F3DAB1186Ff03B561401C9Df85E2 |
+| .eth subregistries              | Every registry the ETH Registry links via `SubregistryUpdated` |
+
 ## Running
 
 Requires Bun 1.4 or later and at least one **archive** RPC endpoint. Every endpoint is checked at startup, and pruned nodes are skipped.
@@ -46,6 +54,9 @@ Deploys are zero-downtime on Postgres. A new build replays cached logs into its 
 | `GET /name/:name` | A name by its full name, e.g. `/name/nick.eth`, with its `parent` row. |
 | `GET /node/:node` | A name by its namehash, with its `parent` row. |
 | `GET /names` | List names. Filters: `owner` (registry or NameWrapper owner), `parent` (namehash). Sorting: `orderBy=createdAt\|expiresAt`, `order=asc\|desc`. Paging: `limit` (max 1000), `offset`. |
+| `GET /v2/name/:name` | An ENSv2 name, with the registry that holds its children (`subregistryInfo`). |
+| `GET /v2/node/:node` | An ENSv2 name by its namehash. |
+| `GET /v2/names` | List ENSv2 names. Filters: `owner`, `registry` (address), `parent` (namehash), `status` (`registered\|reserved\|unregistered`). Same sorting and paging as `/names`. |
 | `GET /health`, `/ready`, `/status` | Indexer health, readiness and sync status. |
 
 `bigint` values are returned as strings.
@@ -67,6 +78,15 @@ Get all subnames of `ens.eth`:
 ```
 /names?parent=0x4e34d3a81dc3a20f71bbdf2160492ddaa17ee7e5523757d47153379c13cb46df
 ```
+
+### ENSv2
+
+ENSv2 replaces the single registry with a tree of registries. Each name is an ERC1155 token in its parent's registry, and it can point at a subregistry that holds its own children: root → `eth` → ETH Registry → `nick` → nick.eth's registry → `sub`. ENSv2 names use the same namehash as ENSv1, so `node` values are comparable across both.
+
+- `v2Name` has one row per label per registry. `labelId` is the labelhash with its low 32 bits zeroed; token ids put a version there that changes on re-registration and role changes. `owner` is the token owner and isn't cleared at expiry, so compare `expiresAt` with the current time.
+- `v2Registry` records where each registry sits in the tree, so names inside it get their full `name` and `node`.
+- **Coverage:** the root, the ETH Registry and every registry the ETH Registry links, which means names down to 3LDs like `sub.nick.eth`. evm-indexer can't follow factories recursively, so registries deeper than that aren't indexed; at launch they held about 0.2% of ENSv2 registrations. A subregistry's events from before it was linked aren't indexed either. ENSv2's migration creates, fills and links registries in one transaction, so this only matters for registries that were filled first and linked later.
+- Names that haven't been migrated still resolve through ENSv1 and are only in `name`.
 
 For anything else, query the database directly. Each table has a view with the same name (`SELECT * FROM name`). From TypeScript, use Kysely with the schema for typed results:
 

@@ -31,6 +31,51 @@ export const schema = {
       ],
     },
   ),
+
+  // ---------------------------------------------------------------- ENSv2
+  //
+  // ENSv2 replaces the single registry with a tree of registries: each name's entry lives in its
+  // parent's registry and can point at a subregistry that holds its children. The tree starts at
+  // the RootRegistry (e.g. root -> "eth" -> ETHRegistry -> "nick" -> nick.eth's UserRegistry).
+
+  /** A registry contract and where it hangs in the tree, from its parent's `SubregistryUpdated`. */
+  v2Registry: table(
+    {
+      id: t.hex().primaryKey(), // registry address
+      parentRegistry: t.hex(), // null for the root
+      labelId: t.hex(), // the parent entry that points here
+      node: t.hex(), // namehash of the name this registry holds children for
+      name: t.text(),
+      createdAt: t.bigint().notNull(),
+    },
+    { indexes: [['node']] },
+  ),
+
+  /** A label in a registry. One row per (registry, label), kept across re-registrations. */
+  v2Name: table(
+    {
+      registry: t.hex().notNull(),
+      // Labelhash with the 32-bit version zeroed: the registry's storage key for the label.
+      // Token ids carry a version in the low 32 bits that changes on re-registration and role changes.
+      labelId: t.hex().notNull(),
+      labelhash: t.hex(),
+      label: t.text(),
+      node: t.hex(), // namehash(name), the same value as ENSv1's node for the name
+      name: t.text(),
+      tokenId: t.hex(),
+      status: t.text().notNull(), // 'registered' | 'reserved' | 'unregistered'
+      owner: t.hex(),
+      expiresAt: t.bigint(),
+      resolver: t.hex(),
+      subregistry: t.hex(),
+      createdAt: t.bigint().notNull(),
+      updatedAt: t.bigint().notNull(),
+    },
+    {
+      primaryKey: ['registry', 'labelId'],
+      indexes: [['node'], ['name'], ['owner'], ['registry', 'createdAt']],
+    },
+  ),
 }
 
 export type Schema = typeof schema

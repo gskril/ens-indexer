@@ -1,12 +1,15 @@
 import { createIndexer } from '@gregskril/evm-indexer'
+import { getAbiItem } from 'viem'
 
 import { BaseRegistrarAbi } from '../abis/BaseRegistrarAbi'
+import { ENSv2RegistryAbi } from '../abis/ENSv2RegistryAbi'
 import { NameWrapperAbi } from '../abis/NameWrapperAbi'
 import { RegistrarControllerV1Abi } from '../abis/RegistrarControllerV1Abi'
 import { RegistrarControllerV2Abi } from '../abis/RegistrarControllerV2Abi'
 import { RegistrarControllerV3Abi } from '../abis/RegistrarControllerV3Abi'
 import { RegistryAbi } from '../abis/RegistryAbi'
 import { schema } from './schema'
+import { ENSV2 } from './v2'
 
 const env = process.env
 
@@ -68,6 +71,32 @@ export const indexer = createIndexer({
       address: '0xD4416b13d2b3a9aBae7AcD5D6C2BbDBE25686401',
       chain: 'mainnet',
       startBlock: start(16925608),
+    },
+
+    // ENSv2 (live on mainnet since October 2026). See src/v2.ts for addresses and coverage.
+    V2RootRegistry: {
+      abi: ENSv2RegistryAbi,
+      address: ENSV2.rootRegistry,
+      chain: 'mainnet',
+      startBlock: start(ENSV2.rootRegistryStartBlock),
+    },
+    V2ETHRegistry: {
+      abi: ENSv2RegistryAbi,
+      address: ENSV2.ethRegistry,
+      chain: 'mainnet',
+      startBlock: start(ENSV2.ethRegistryStartBlock),
+    },
+    // Registries of .eth names: every registry the ETHRegistry links as a subregistry,
+    // whichever factory deployed it.
+    V2SubRegistry: {
+      abi: ENSv2RegistryAbi,
+      chain: 'mainnet',
+      startBlock: start(ENSV2.ethRegistryStartBlock),
+      factory: {
+        address: ENSV2.ethRegistry,
+        event: getAbiItem({ abi: ENSv2RegistryAbi, name: 'SubregistryUpdated' }),
+        parameter: 'subregistry',
+      },
     },
   },
 })
