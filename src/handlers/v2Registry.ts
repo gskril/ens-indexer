@@ -3,6 +3,7 @@ import { type Address, type Hex, namehash, toHex } from 'viem'
 
 import { indexer } from '../indexer'
 import type { Schema } from '../schema'
+import { labelFields } from '../utils'
 import { childNode, ENSV2, isZeroAddress, labelIdOf, nextVersion, ROOT_NODE } from '../v2'
 
 // RootRegistry, ETHRegistry and the .eth subregistries share the PermissionedRegistry events,
@@ -27,7 +28,7 @@ async function registryInfo(db: Db<Schema>, address: Address): Promise<RegistryI
 
 function nameFor(reg: RegistryInfo, labelhash: Hex, label: string) {
   if (reg.node === null || reg.name === null) return { node: null, name: null }
-  return { node: childNode(reg.node, labelhash), name: reg.name ? `${label}.${reg.name}` : label }
+  return { node: childNode(reg.node, labelhash), name: labelFields(label, labelhash, reg.name).name }
 }
 
 const ownerOrNull = (a: Address) => (isZeroAddress(a) ? null : a)
@@ -42,7 +43,7 @@ for (const registry of REGISTRIES) {
     const ts = event.block.timestamp
     const values = {
       labelhash: labelHash,
-      label,
+      label: labelFields(label, labelHash, '').label,
       node,
       name,
       tokenId: toHex(tokenId, { size: 32 }),
@@ -68,7 +69,7 @@ for (const registry of REGISTRIES) {
     const ts = event.block.timestamp
     const values = {
       labelhash: labelHash,
-      label,
+      label: labelFields(label, labelHash, '').label,
       node,
       name,
       tokenId: toHex(tokenId, { size: 32 }),

@@ -1,7 +1,7 @@
-import { labelhash, toBytes, toHex } from 'viem'
+import { toBytes, toHex } from 'viem'
 
 import { indexer } from '../indexer'
-import { bytesToPacket } from '../utils'
+import { decodeDnsName, displayLabel, isValidLabel } from '../utils'
 
 // Fires before `NameWrapped`
 indexer.on('NameWrapper:TransferSingle', async ({ event, db }) => {
@@ -23,13 +23,13 @@ indexer.on('NameWrapper:TransferBatch', async ({ event, db }) => {
 indexer.on('NameWrapper:NameWrapped', async ({ event, db }) => {
   const { node, name: encodedName, owner, fuses, expiry } = event.args
 
-  const decodedName = bytesToPacket(toBytes(encodedName))
-  const label = decodedName.split('.')[0]!
+  const labels = decodeDnsName(toBytes(encodedName))
+  const first = labels[0]
 
   await db.update('name', { id: node }, {
-    name: decodedName,
-    label,
-    labelhash: labelhash(label),
+    name: labels.map((l) => displayLabel(l.label, l.labelhash)).join('.'),
+    label: first && isValidLabel(first.label) ? first.label : null,
+    labelhash: first?.labelhash ?? null,
     owner: event.log.address,
     wrappedOwner: owner,
     fuses,
