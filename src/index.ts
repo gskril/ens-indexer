@@ -4,6 +4,7 @@ import './handlers/RegistrarControllerV1'
 import './handlers/RegistrarControllerV2'
 import './handlers/RegistrarControllerV3'
 import './handlers/NameWrapper'
+import './handlers/v2Registry'
 
 import { createApi } from './api'
 import { indexer } from './indexer'
