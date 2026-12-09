@@ -1,8 +1,8 @@
 # ENS Indexer
 
-A simpler, less complete version of the [ENS Subgraph](https://thegraph.com/hosted-service/subgraph/ensdomains/ens). Built with [Ponder](https://ponder.sh/).
+A simpler, less complete version of the [ENS Subgraph](https://thegraph.com/hosted-service/subgraph/ensdomains/ens). Built with [evm-indexer](https://github.com/gskril/evm-indexer) on [Bun](https://bun.sh).
 
-Indexes the following contracts on Ethereum mainnet, as configured in [`ponder.config.ts`](./ponder.config.ts):
+Indexes the following contracts on Ethereum mainnet, as configured in [`src/indexer.ts`](./src/indexer.ts):
 
 | Name                            | Contract Address                           |
 | ------------------------------- | ------------------------------------------ |
@@ -13,70 +13,70 @@ Indexes the following contracts on Ethereum mainnet, as configured in [`ponder.c
 | ETH Registrar Controller V3     | 0x59E16fcCd424Cc24e280Be16E11Bcd56fb0CE547 |
 | Name Wrapper                    | 0xD4416b13d2b3a9aBae7AcD5D6C2BbDBE25686401 |
 
-## Example queries
+## Running
+
+Requires Bun 1.4 or later and at least one **archive** RPC endpoint. Every endpoint is checked at startup, and pruned nodes are skipped.
+
+```bash
+bun install
+```
+
+```bash
+RPC_URL=https://ethereum.reth.rs/rpc bun start
+```
+
+| Variable | Description |
+| --- | --- |
+| `RPC_URL` | Required. One or more comma-separated archive RPC URLs. Requests fail over in order. |
+| `WS_URL` | Optional websocket endpoint for new heads. HTTP polling is the fallback. |
+| `DATABASE_URL` | Postgres connection string. Use this in production. |
+| `DATABASE_PATH` | SQLite file used when `DATABASE_URL` is unset. Default `ens.db`. |
+| `DATABASE_SCHEMA` | Postgres schema for tables and views. Default `public`. |
+| `PORT` | HTTP port. Default `42069`. |
+| `INDEXER_VERSION` | Bump to force a rebuild when something the build id can't see changes, such as `src/utils.ts` or an ABI. |
+| `STOP_BLOCK` | Stop at this block instead of following the head (benchmarks). |
+| `START_BACK` | Start every contract this many blocks before the head (local testing with a non-archive RPC). Never set it in production. |
+
+Deploys are zero-downtime on Postgres. A new build replays cached logs into its own tables, and the views switch to it only once it reaches the head. Point your platform's healthcheck at `/ready`. See the [evm-indexer README](https://github.com/gskril/evm-indexer#deploying-on-railway) for details.
+
+## API
+
+| Endpoint | Description |
+| --- | --- |
+| `GET /name/:name` | A name by its full name, e.g. `/name/nick.eth`, with its `parent` row. |
+| `GET /node/:node` | A name by its namehash, with its `parent` row. |
+| `GET /names` | List names. Filters: `owner` (registry or NameWrapper owner), `parent` (namehash). Sorting: `orderBy=createdAt\|expiresAt`, `order=asc\|desc`. Paging: `limit` (max 1000), `offset`. |
+| `GET /health`, `/ready`, `/status` | Indexer health, readiness and sync status. |
+
+`bigint` values are returned as strings.
 
 Get all names owned by an address:
 
-```graphql
-{
-  names(
-    where: {
-      OR: [
-        { owner: "0x179A862703a4adfb29896552DF9e307980D19285" }
-        { wrappedOwner: "0x179A862703a4adfb29896552DF9e307980D19285" }
-      ]
-    }
-  ) {
-    items {
-      id
-      name
-      resolver
-      createdAt
-      expiresAt
-    }
-  }
-}
+```
+/names?owner=0x179A862703a4adfb29896552DF9e307980D19285
 ```
 
 Get the most recent .eth names registered:
 
-```graphql
-{
-  names(
-    where: {
-      parentId: "0x93cdeb708b7545dc668eb9280176169d1c33cfd8ed6f04690a0bcc88a93fc4ae" # namehash('eth')
-    }
-    orderBy: "createdAt"
-    orderDirection: "desc"
-  ) {
-    items {
-      id
-      name
-      createdAt
-    }
-  }
-}
+```
+/names?parent=0x93cdeb708b7545dc668eb9280176169d1c33cfd8ed6f04690a0bcc88a93fc4ae&orderBy=createdAt&order=desc
 ```
 
-Get all subnames of a given node:
+Get all subnames of `ens.eth`:
 
-```graphql
-{
-  names(
-    where: {
-      parentId: "0x4e34d3a81dc3a20f71bbdf2160492ddaa17ee7e5523757d47153379c13cb46df" # namehash('ens.eth')
-    }
-  ) {
-    items {
-      id
-      name
-      createdAt
-    }
-  }
-}
+```
+/names?parent=0x4e34d3a81dc3a20f71bbdf2160492ddaa17ee7e5523757d47153379c13cb46df
 ```
 
-You can also access the database directly for more complex SQL queries. [Learn more here](https://ponder.sh/docs/query/direct-sql).
+For anything else, query the database directly. Each table has a view with the same name (`SELECT * FROM name`). From TypeScript, use Kysely with the schema for typed results:
+
+```ts
+import { Kysely, PostgresDialect } from 'kysely'
+import { type Database, IndexerPlugin } from '@gregskril/evm-indexer/schema'
+import { schema } from './src/schema'
+
+const db = new Kysely<Database<typeof schema>>({ dialect: new PostgresDialect({ pool }), plugins: [new IndexerPlugin(schema)] })
+```
 
 ## Notes to self while building
 
