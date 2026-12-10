@@ -38,6 +38,10 @@ const isNode = (v: string): v is Hex => isHex(v) && v.length === 66
  * REST API over the indexed views. Takes a Kysely instance so it can run in
  * the indexer process (`indexer.db`) or in a separate one (`createReader`).
  */
+/** Postgres undefined_table (42P01): a view that the live build doesn't publish. */
+export const isMissingTable = (err: any) => err?.errno === '42P01' || err?.code === '42P01' || /^relation "[^"]+" does not exist$/.test(err?.message ?? '')
+const c503 = (error: string) => Response.json({ error }, { status: 503, headers: { 'retry-after': '60' } })
+
 export function createApi(getDb: () => Db) {
   const app = new Hono()
 
@@ -291,7 +295,10 @@ export function createApi(getDb: () => Db) {
   }
 
   app.onError((err) => {
-    // Before the first build reaches the head there are no views to read yet.
+    // A table that the live build doesn't have yet (a reindex that adds it is still running).
+    if (isMissingTable(err)) {
+      return c503('This endpoint isn\'t available yet: the live build doesn\'t have its table. A newer build is indexing it; see /status.')
+    }
     console.error(`api error: ${err.message}`)
     return json({ error: 'Internal error' }, 500)
   })
