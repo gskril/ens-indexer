@@ -11,7 +11,9 @@ export const schema = {
   name: table(
     {
       id: t.hex().primaryKey(), // namehash
-      parentId: t.hex().short(),
+      // Not .short() yet: that would turn ['parentId', 'createdAt'] into one btree and drop the createdAt
+      // btree that serves unfiltered /names. Add ['createdAt'] with the next schema change (it reindexes).
+      parentId: t.hex(),
       labelhash: t.hex(),
       label: t.text(),
       name: t.text(),
@@ -54,7 +56,7 @@ export const schema = {
   /** A label in a registry. One row per (registry, label), kept across re-registrations. */
   v2Name: table(
     {
-      registry: t.hex().short().notNull(),
+      registry: t.hex().notNull(),
       // Labelhash with the 32-bit version zeroed: the registry's storage key for the label.
       // Token ids carry a version in the low 32 bits that changes on re-registration and role changes.
       labelId: t.hex().notNull(),
