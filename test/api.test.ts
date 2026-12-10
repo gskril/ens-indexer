@@ -13,7 +13,6 @@ test('a table the live build lacks is a 503, not a 500', async () => {
 
 test('isMissingTable matches only undefined_table', () => {
   expect(isMissingTable(missing)).toBe(true)
-  expect(isMissingTable(new Error('relation "x" does not exist'))).toBe(true)
-  expect(isMissingTable(new Error('column "x" does not exist'))).toBe(false)
+  expect(isMissingTable(Object.assign(new Error('column "x" does not exist'), { errno: '42703' }))).toBe(false)
   expect(isMissingTable(new Error('boom'))).toBe(false)
 })
