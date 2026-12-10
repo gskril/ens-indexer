@@ -5,6 +5,7 @@ import { isAddress, isHex, namehash, zeroHash, type Hex } from 'viem'
 
 import { nameRow, nowSeconds, pickV2 } from './metadata'
 import type { Schema } from './schema'
+import { normalizeName } from './utils'
 import { ENSV2 } from './v2'
 
 type Db = Kysely<Database<Schema>>
@@ -86,13 +87,13 @@ export function createApi(getDb: () => Db) {
     return json({ ...row, parent: parent ?? null })
   }
 
-  // A single name by its normalized name, e.g. /name/nick.eth
+  // A single name by its full name, e.g. /name/nick.eth. The name is normalized first (ENSIP-15), so
+  // /name/Nick.eth finds nick.eth. Encoded labelhashes ([<hash>]) are allowed for unknown labels.
   app.get('/name/:name', async (c) => {
-    const name = c.req.param('name')
     // ENSv1 rows don't always have a name (e.g. stubs left by ENSv2 registrations), so go by namehash.
     let node: Hex
     try {
-      node = namehash(name)
+      node = namehash(normalizeName(c.req.param('name')))
     } catch {
       return json({ error: 'Invalid name' }, 400)
     }
@@ -158,7 +159,13 @@ export function createApi(getDb: () => Db) {
   }
 
   app.get('/v2/name/:name', async (c) => {
-    return v2WithRegistry(await v2Rank(getDb()).where('name', '=', c.req.param('name')).executeTakeFirst())
+    let name: string
+    try {
+      name = normalizeName(c.req.param('name'))
+    } catch {
+      return json({ error: 'Invalid name' }, 400)
+    }
+    return v2WithRegistry(await v2Rank(getDb()).where('name', '=', name).executeTakeFirst())
   })
 
   app.get('/v2/node/:node', async (c) => {

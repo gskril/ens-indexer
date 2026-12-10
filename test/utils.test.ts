@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { bytesToString, keccak256 } from 'viem'
 import { labelhash, namehash, packetToBytes } from 'viem/ens'
 
-import { bytesToPacket, decodeDnsName, getEth2LdNodeFromLabelhash, getNodeFromParentNodeAndLabelhash, isValidLabel, labelFields } from '../src/utils'
+import { bytesToPacket, decodeDnsName, getEth2LdNodeFromLabelhash, getNodeFromParentNodeAndLabelhash, isNormalized, isValidLabel, labelFields, normalizeName } from '../src/utils'
 
 describe('node helpers', () => {
   test('subnode of a parent matches namehash', () => {
@@ -51,5 +51,21 @@ describe('invalid labels', () => {
     // The encoded name still hashes to the real node: namehash treats [hash] labels as that hash.
     expect(bytesToPacket(bytes)).toBe(`[${labelhash('ni\0ck').slice(2)}].eth`)
     expect(namehash(bytesToPacket(bytes))).toBe(getNodeFromParentNodeAndLabelhash(namehash('eth'), labelhash('ni\0ck')))
+  })
+})
+
+describe('normalization', () => {
+  test('normalizeName applies ENSIP-15 and keeps encoded labelhashes', () => {
+    const hash = labelhash('x').slice(2)
+    expect(normalizeName('Nick.ETH')).toBe('nick.eth')
+    expect(normalizeName(`[${hash.toUpperCase()}].eth`)).toBe(`[${hash}].eth`)
+    for (const bad of ['a_b.eth', 'nick.eth.', '.eth', 'a..eth']) expect(() => normalizeName(bad)).toThrow()
+  })
+
+  test('isNormalized', () => {
+    expect(isNormalized('nick.eth')).toBe(true)
+    expect(isNormalized('Nick.eth')).toBe(false)
+    expect(isNormalized(`[${labelhash('x').slice(2)}].eth`)).toBe(false)
+    expect(isNormalized(null)).toBe(false)
   })
 })

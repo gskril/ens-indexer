@@ -2,6 +2,7 @@ import type { Database } from '@gregskril/evm-indexer/schema'
 import { namehash, type Hex } from 'viem'
 
 import type { Schema } from './schema'
+import { isNormalized } from './utils'
 
 type NameRow = Database<Schema>['name']
 type V2NameRow = Database<Schema>['v2Name']
@@ -29,6 +30,11 @@ export type NameMetadata = {
   wrapper: 'unwrapped' | 'wrapped' | 'emancipated' | 'locked' | null
   /** ENSv2 registry holding the name. Null on ENSv1 names. */
   registry: Hex | null
+  /**
+   * Whether `name` is ENSIP-15 normalized. False for names that a normalizing client can't reach,
+   * such as ones registered with uppercase or disallowed characters, or with a label shown as `[<hash>]`.
+   */
+  normalized: boolean
 }
 
 /**
@@ -71,7 +77,7 @@ function wrapperState(row: NameRow, now: bigint): NameMetadata['wrapper'] {
   return 'wrapped'
 }
 
-export function nameMetadata(v1: NameRow | undefined, v2: V2NameRow | undefined, now: bigint): NameMetadata {
+export function nameMetadata(v1: NameRow | undefined, v2: V2NameRow | undefined, now: bigint): Omit<NameMetadata, 'normalized'> {
   if (v2) {
     const status =
       v2.status === 'unregistered' ? 'released'
@@ -100,14 +106,15 @@ export function nameMetadata(v1: NameRow | undefined, v2: V2NameRow | undefined,
  * ENSv1 fields it never filled in (name, label, parent) are taken from ENSv2 too.
  */
 export function nameRow(v1: NameRow | undefined, v2: V2NameRow | undefined, v2Parent: Hex | null, now: bigint) {
-  const metadata = nameMetadata(v1, v2, now)
+  const name = v1?.name ?? v2?.name ?? null
+  const metadata = { ...nameMetadata(v1, v2, now), normalized: isNormalized(name) }
   if (!v2) return { ...v1!, metadata }
   return {
     id: v2.node!,
     parentId: v1?.parentId ?? v2Parent,
     labelhash: v1?.labelhash ?? v2.labelhash,
     label: v1?.label ?? v2.label,
-    name: v1?.name ?? v2.name,
+    name,
     owner: v2.owner,
     wrappedOwner: v1?.wrappedOwner ?? null,
     fuses: v1?.fuses ?? null,
