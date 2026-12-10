@@ -22,7 +22,9 @@ export function getEth2LdNodeFromLabelhash(labelhash: Hex) {
  * U+FFFD), and the decoded text would then name a different label.
  */
 export function isValidLabel(label: string, labelhash: Hex) {
-  return !/[\0.[\]]/.test(label) && hashLabel(label) === labelhash.toLowerCase()
+  if (/[\0.[\]]/.test(label)) return false
+  // Lossy decoding only ever produces U+FFFD, so the (slower) hash check is only needed then.
+  return !label.includes('\ufffd') || hashLabel(label) === labelhash.toLowerCase()
 }
 
 /** The label as text, or its encoded labelhash (`[<hash without 0x>]`) if it isn't valid, as the ENS subgraph does. */
