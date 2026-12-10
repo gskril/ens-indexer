@@ -1,4 +1,5 @@
 import { ByteArray, bytesToString, Hex, keccak256, labelhash as hashLabel, namehash } from 'viem'
+import { normalize } from 'viem/ens'
 
 export function getNodeFromParentNodeAndLabelhash(
   parentNode: Hex,
@@ -60,4 +61,32 @@ export function decodeDnsName(bytes: ByteArray): { label: string; labelhash: Hex
   }
 
   return labels
+}
+
+const ENCODED_LABELHASH = /^\[[0-9a-f]{64}\]$/
+
+/**
+ * A name typed by a user, normalized per ENSIP-15 (e.g. `Nick.eth` -> `nick.eth`) so it hashes to the
+ * node it was registered under. Encoded labelhashes (`[<hash>]`) pass through. Throws if a label
+ * can't be normalized.
+ */
+export function normalizeName(name: string): string {
+  return name
+    .split('.')
+    .map((l) => (ENCODED_LABELHASH.test(l.toLowerCase()) ? l.toLowerCase() : normalize(l)))
+    .join('.')
+}
+
+/**
+ * Whether a stored name is already ENSIP-15 normalized, so it can be typed and resolved as is. Names
+ * with an unknown or invalid label (`[<hash>]`) aren't, and neither are names registered without
+ * normalizing (e.g. with uppercase letters): those can't be reached through a normalizing client.
+ */
+export function isNormalized(name: string | null): boolean {
+  if (!name) return false
+  try {
+    return normalize(name) === name
+  } catch {
+    return false
+  }
 }

@@ -53,7 +53,7 @@ Deploys are zero-downtime on Postgres. A new build replays cached logs into its 
 
 | Endpoint | Description |
 | --- | --- |
-| `GET /name/:name` | A name by its full name, e.g. `/name/nick.eth`, with its `metadata` and `parent` row. Covers ENSv1 and ENSv2. |
+| `GET /name/:name` | A name by its full name, e.g. `/name/nick.eth`, with its `metadata` and `parent` row. Covers ENSv1 and ENSv2. The name is normalized (ENSIP-15) before lookup, and returns 400 if it can't be. |
 | `GET /node/:node` | A name by its namehash, with its `metadata` and `parent` row. |
 | `GET /names` | List names, each with its `metadata`. Filters: `owner` (ENSv1 registry or NameWrapper owner), `parent` (namehash). Sorting: `orderBy=createdAt\|expiresAt`, `order=asc\|desc`. Paging: `limit` (max 1000), `offset`. |
 | `GET /v2/name/:name` | An ENSv2 name, with the registry that holds its children (`subregistryInfo`). |
@@ -64,6 +64,8 @@ Deploys are zero-downtime on Postgres. A new build replays cached logs into its 
 | `GET /health`, `/ready`, `/status` | Indexer health, readiness and sync status. |
 
 `bigint` values are returned as strings.
+
+Labels are stored as registered, like the ENS subgraph: names aren't normalized when indexed, since a name registered with, say, uppercase letters is a separate node. `metadata.normalized` says whether a name is ENSIP-15 normalized, which is what a client needs to reach it. A label that can't be shown as text (it contains NUL, `.`, `[` or `]`, or its bytes weren't valid UTF-8) has `label: null` and appears in `name` as `[<labelhash>]`.
 
 ### Internal SQL
 
