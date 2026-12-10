@@ -11,12 +11,12 @@ export const schema = {
   name: table(
     {
       id: t.hex().primaryKey(), // namehash
-      parentId: t.hex(),
+      parentId: t.hex().short(),
       labelhash: t.hex(),
       label: t.text(),
       name: t.text(),
-      owner: t.hex(),
-      wrappedOwner: t.hex(),
+      owner: t.hex().short(),
+      wrappedOwner: t.hex().short(),
       fuses: t.int(),
       resolver: t.hex(),
       expiresAt: t.bigint(),
@@ -44,7 +44,7 @@ export const schema = {
       id: t.hex().primaryKey(), // registry address
       parentRegistry: t.hex(), // null for the root
       labelId: t.hex(), // the parent entry that points here
-      node: t.hex(), // namehash of the name this registry holds children for
+      node: t.hex().short(), // namehash of the name this registry holds children for
       name: t.text(),
       createdAt: t.bigint().notNull(),
     },
@@ -54,17 +54,17 @@ export const schema = {
   /** A label in a registry. One row per (registry, label), kept across re-registrations. */
   v2Name: table(
     {
-      registry: t.hex().notNull(),
+      registry: t.hex().short().notNull(),
       // Labelhash with the 32-bit version zeroed: the registry's storage key for the label.
       // Token ids carry a version in the low 32 bits that changes on re-registration and role changes.
       labelId: t.hex().notNull(),
       labelhash: t.hex(),
       label: t.text(),
-      node: t.hex(), // namehash(name), the same value as ENSv1's node for the name
+      node: t.hex().short(), // namehash(name), the same value as ENSv1's node for the name
       name: t.text(),
       tokenId: t.hex(),
       status: t.text().notNull(), // 'registered' | 'reserved' | 'unregistered'
-      owner: t.hex(),
+      owner: t.hex().short(),
       expiresAt: t.bigint(),
       resolver: t.hex(),
       subregistry: t.hex(),
@@ -84,7 +84,7 @@ export const schema = {
       labelhash: t.hex().notNull(),
       label: t.text(),
       name: t.text(),
-      node: t.hex(),
+      node: t.hex().short(),
       owner: t.hex(), // owner on ENSv2 after the migration
       path: t.text().notNull(), // 'unlocked' | 'locked'
       blockNumber: t.bigint().notNull(),
