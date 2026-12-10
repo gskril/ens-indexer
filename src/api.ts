@@ -190,10 +190,20 @@ export function createApi(getDb: () => Db) {
 
   // Totals, migrations per UTC day, and the share of live v1 .eth names. Cached: the live-name
   // count scans every .eth 2LD.
-  let stats: { at: number; body: unknown } | undefined
+  // Concurrent requests share one in-flight computation; a failure isn't cached.
+  let stats: { at: number; body: Promise<unknown> } | undefined
   app.get('/v2/migrations/stats', async () => {
-    if (stats && Date.now() - stats.at < STATS_TTL_MS) return json(stats.body)
-    const db = getDb()
+    if (!stats || Date.now() - stats.at >= STATS_TTL_MS) {
+      const entry = { at: Date.now(), body: migrationStats(getDb()) }
+      stats = entry
+      entry.body.catch(() => {
+        if (stats === entry) stats = undefined
+      })
+    }
+    return json(await stats.body)
+  })
+
+  async function migrationStats(db: Db) {
     const now = BigInt(Math.floor(Date.now() / 1000))
     const [rows, live] = await Promise.all([
       db.selectFrom('v2Migration').select(['timestamp', 'path']).execute(),
@@ -215,7 +225,7 @@ export function createApi(getDb: () => Db) {
       days.set(day, d)
       if (r.timestamp >= now - 86400n) last24h++
     }
-    const body = {
+    return {
       total: rows.length,
       unlocked,
       locked: rows.length - unlocked,
@@ -225,9 +235,7 @@ export function createApi(getDb: () => Db) {
       daily: [...days].sort(([a], [b]) => a.localeCompare(b)).map(([day, d]) => ({ day, ...d })),
       updatedAt: Number(now),
     }
-    stats = { at: Date.now(), body }
-    return json(body)
-  })
+  }
 
   app.onError((err) => {
     // Before the first build reaches the head there are no views to read yet.

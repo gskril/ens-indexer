@@ -61,9 +61,11 @@ for (const registry of REGISTRIES) {
     )
 
     // A v1 .eth name moving to ENSv2: the ETHRegistry registration comes from a migration controller.
-    const path = event.log.address.toLowerCase() === ETH ? migrationPath(event.args.sender) : null
+    // Only the V2ETHRegistry placement: if a .eth name links the ETHRegistry as its subregistry,
+    // V2SubRegistry gets the same log too. Upsert so a repeat delivery can't conflict.
+    const path = registry === 'V2ETHRegistry' ? migrationPath(event.args.sender) : null
     if (path) {
-      await db.insert('v2Migration', {
+      const row = {
         id: event.id,
         labelhash: labelHash,
         label: values.label,
@@ -74,7 +76,8 @@ for (const registry of REGISTRIES) {
         blockNumber: event.block.number,
         timestamp: ts,
         txHash: event.transaction.hash,
-      })
+      }
+      await db.upsert('v2Migration', row, row)
     }
   })
 
