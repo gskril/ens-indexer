@@ -76,6 +76,23 @@ export const schema = {
       indexes: [['node'], ['name'], ['owner'], ['registry', 'createdAt']],
     },
   ),
+
+  /** A v1 .eth name moved to ENSv2 through a migration controller. One row per migration. */
+  v2Migration: table(
+    {
+      id: t.text().primaryKey(), // event id
+      labelhash: t.hex().notNull(),
+      label: t.text(),
+      name: t.text(),
+      node: t.hex(),
+      owner: t.hex(), // owner on ENSv2 after the migration
+      path: t.text().notNull(), // 'unlocked' | 'locked'
+      blockNumber: t.bigint().notNull(),
+      timestamp: t.bigint().notNull(),
+      txHash: t.hex().notNull(),
+    },
+    { indexes: [['timestamp'], ['node']] },
+  ),
 }
 
 export type Schema = typeof schema

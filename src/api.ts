@@ -22,6 +22,8 @@ async function registriesForNode(db: Db, node: Hex): Promise<Hex[]> {
 }
 
 const MAX_LIMIT = 1000
+const STATS_TTL_MS = 5 * 60_000
+const GRACE_PERIOD = 90n * 86400n
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body, jsonReplacer), {
@@ -214,6 +216,72 @@ export function createApi(getDb: () => Db) {
       .execute()
     return json({ items, limit, offset })
   })
+
+  /**
+   * v1 .eth names migrated to ENSv2, newest first.
+   *   ?path=unlocked|locked  &limit=100  &offset=0
+   */
+  app.get('/v2/migrations', async (c) => {
+    const q = c.req.query()
+    const limit = Math.min(Math.max(Number(q.limit ?? 100) || 100, 1), MAX_LIMIT)
+    const offset = Math.max(Number(q.offset ?? 0) || 0, 0)
+    let query = getDb().selectFrom('v2Migration').selectAll()
+    if (q.path !== undefined) {
+      if (q.path !== 'unlocked' && q.path !== 'locked') return json({ error: 'Invalid path' }, 400)
+      query = query.where('path', '=', q.path)
+    }
+    const items = await query.orderBy('timestamp', 'desc').orderBy('id', 'desc').limit(limit).offset(offset).execute()
+    return json({ items, limit, offset })
+  })
+
+  // Totals, migrations per UTC day, and the share of live v1 .eth names. Cached: the live-name
+  // count scans every .eth 2LD.
+  // Concurrent requests share one in-flight computation; a failure isn't cached.
+  let stats: { at: number; body: Promise<unknown> } | undefined
+  app.get('/v2/migrations/stats', async () => {
+    if (!stats || Date.now() - stats.at >= STATS_TTL_MS) {
+      const entry = { at: Date.now(), body: migrationStats(getDb()) }
+      stats = entry
+      entry.body.catch(() => {
+        if (stats === entry) stats = undefined
+      })
+    }
+    return json(await stats.body)
+  })
+
+  async function migrationStats(db: Db) {
+    const now = BigInt(Math.floor(Date.now() / 1000))
+    const [rows, live] = await Promise.all([
+      db.selectFrom('v2Migration').select(['timestamp', 'path']).execute(),
+      db
+        .selectFrom('name')
+        .select((eb) => eb.fn.countAll<string>().as('n'))
+        .where('parentId', '=', ETH_NODE)
+        .where('expiresAt', '>=', now - GRACE_PERIOD)
+        .executeTakeFirstOrThrow(),
+    ])
+    const days = new Map<string, { unlocked: number; locked: number }>()
+    let unlocked = 0
+    let last24h = 0
+    for (const r of rows) {
+      const day = new Date(Number(r.timestamp) * 1000).toISOString().slice(0, 10)
+      const d = days.get(day) ?? { unlocked: 0, locked: 0 }
+      if (r.path === 'locked') d.locked++
+      else (d.unlocked++, unlocked++)
+      days.set(day, d)
+      if (r.timestamp >= now - 86400n) last24h++
+    }
+    return {
+      total: rows.length,
+      unlocked,
+      locked: rows.length - unlocked,
+      last24h,
+      // .eth 2LDs active or in their grace period on v1. Migrating leaves the v1 expiry as it was.
+      liveV1Names: Number(live.n),
+      daily: [...days].sort(([a], [b]) => a.localeCompare(b)).map(([day, d]) => ({ day, ...d })),
+      updatedAt: Number(now),
+    }
+  }
 
   app.onError((err) => {
     // Before the first build reaches the head there are no views to read yet.

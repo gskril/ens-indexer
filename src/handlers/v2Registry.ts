@@ -4,7 +4,7 @@ import { type Address, type Hex, namehash, toHex } from 'viem'
 import { indexer } from '../indexer'
 import type { Schema } from '../schema'
 import { labelFields } from '../utils'
-import { childNode, ENSV2, isZeroAddress, labelIdOf, nextVersion, ROOT_NODE } from '../v2'
+import { childNode, ENSV2, isZeroAddress, labelIdOf, migrationPath, nextVersion, ROOT_NODE } from '../v2'
 
 // RootRegistry, ETHRegistry and the .eth subregistries share the PermissionedRegistry events,
 // so every placement gets the same handlers.
@@ -59,6 +59,26 @@ for (const registry of REGISTRIES) {
       { registry: event.log.address, labelId: labelIdOf(BigInt(labelHash)), createdAt: ts, ...values },
       values,
     )
+
+    // A v1 .eth name moving to ENSv2: the ETHRegistry registration comes from a migration controller.
+    // Only the V2ETHRegistry placement: if a .eth name links the ETHRegistry as its subregistry,
+    // V2SubRegistry gets the same log too. Upsert so a repeat delivery can't conflict.
+    const path = registry === 'V2ETHRegistry' ? migrationPath(event.args.sender) : null
+    if (path) {
+      const row = {
+        id: event.id,
+        labelhash: labelHash,
+        label: values.label,
+        name,
+        node,
+        owner: values.owner,
+        path,
+        blockNumber: event.block.number,
+        timestamp: ts,
+        txHash: event.transaction.hash,
+      }
+      await db.upsert('v2Migration', row, row)
+    }
   })
 
   // A label was reserved: held without an owner until it's registered.
