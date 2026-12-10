@@ -18,20 +18,23 @@ export function getEth2LdNodeFromLabelhash(labelhash: Hex) {
 /**
  * Whether a label can be shown as text. Same rule as the ENS subgraph: a NUL can't be stored in
  * Postgres, and '.', '[' or ']' would make the name ambiguous (e.g. 'a.b' looks like two labels).
+ * The label must also hash to `labelhash`: raw bytes that aren't valid UTF-8 decode lossily (to
+ * U+FFFD), and the decoded text would then name a different label.
  */
-export function isValidLabel(label: string) {
-  return !/[\0.[\]]/.test(label)
+export function isValidLabel(label: string, labelhash: Hex) {
+  return !/[\0.[\]]/.test(label) && hashLabel(label) === labelhash.toLowerCase()
 }
 
 /** The label as text, or its encoded labelhash (`[<hash without 0x>]`) if it isn't valid, as the ENS subgraph does. */
 export function displayLabel(label: string, labelhash: Hex = hashLabel(label)) {
-  return isValidLabel(label) ? label : `[${labelhash.slice(2)}]`
+  return isValidLabel(label, labelhash) ? label : `[${labelhash.slice(2)}]`
 }
 
 /** The values to store for a label: `label` is null when it isn't valid, `name` uses the encoded form. */
 export function labelFields(label: string, labelhash: Hex, parentName: string) {
-  const shown = displayLabel(label, labelhash)
-  return { label: isValidLabel(label) ? label : null, name: parentName ? `${shown}.${parentName}` : shown }
+  const valid = isValidLabel(label, labelhash)
+  const shown = valid ? label : `[${labelhash.slice(2)}]`
+  return { label: valid ? label : null, name: parentName ? `${shown}.${parentName}` : shown }
 }
 
 // Decode a DNS-encoded name. Labels that aren't valid as text (see isValidLabel) are written as

@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { bytesToString, keccak256 } from 'viem'
 import { labelhash, namehash, packetToBytes } from 'viem/ens'
 
 import { bytesToPacket, decodeDnsName, getEth2LdNodeFromLabelhash, getNodeFromParentNodeAndLabelhash, isValidLabel, labelFields } from '../src/utils'
@@ -25,11 +26,21 @@ describe('invalid labels', () => {
   test('labels with NUL, dots or brackets are shown as their encoded labelhash', () => {
     for (const label of ['ni\0ck', 'a.b', '[x]']) {
       const hash = labelhash(label)
-      expect(isValidLabel(label)).toBe(false)
+      expect(isValidLabel(label, hash)).toBe(false)
       expect(labelFields(label, hash, 'eth')).toEqual({ label: null, name: `[${hash.slice(2)}].eth` })
     }
     expect(labelFields('nick', labelhash('nick'), 'eth')).toEqual({ label: 'nick', name: 'nick.eth' })
     expect(labelFields('eth', labelhash('eth'), '')).toEqual({ label: 'eth', name: 'eth' })
+  })
+
+  test('labels that were invalid UTF-8 (decoded lossily) are shown as their encoded labelhash', () => {
+    const raw = new Uint8Array([0x61, 0xff, 0x62]) // 'a', a lone 0xff, 'b'
+    const hash = keccak256(raw)
+    const decoded = bytesToString(raw) // 'a\ufffdb', which hashes to something else
+    expect(labelFields(decoded, hash, 'eth')).toEqual({ label: null, name: `[${hash.slice(2)}].eth` })
+    expect(bytesToPacket(new Uint8Array([3, ...raw, 3, 0x65, 0x74, 0x68, 0]))).toBe(`[${hash.slice(2)}].eth`)
+    // A real U+FFFD (valid UTF-8) is kept.
+    expect(labelFields('a\ufffdb', labelhash('a\ufffdb'), 'eth').label).toBe('a\ufffdb')
   })
 
   test('DNS-encoded names keep the labelhash of the raw label bytes', () => {

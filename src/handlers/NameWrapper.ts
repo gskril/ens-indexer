@@ -28,7 +28,7 @@ indexer.on('NameWrapper:NameWrapped', async ({ event, db }) => {
 
   await db.update('name', { id: node }, {
     name: labels.map((l) => displayLabel(l.label, l.labelhash)).join('.'),
-    label: first && isValidLabel(first.label) ? first.label : null,
+    label: first && isValidLabel(first.label, first.labelhash) ? first.label : null,
     labelhash: first?.labelhash ?? null,
     owner: event.log.address,
     wrappedOwner: owner,
