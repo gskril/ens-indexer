@@ -11,12 +11,14 @@ export const schema = {
   name: table(
     {
       id: t.hex().primaryKey(), // namehash
+      // Not .short() yet: that would turn ['parentId', 'createdAt'] into one btree and drop the createdAt
+      // btree that serves unfiltered /names. Add ['createdAt'] with the next schema change (it reindexes).
       parentId: t.hex(),
       labelhash: t.hex(),
       label: t.text(),
       name: t.text(),
-      owner: t.hex(),
-      wrappedOwner: t.hex(),
+      owner: t.hex().short(),
+      wrappedOwner: t.hex().short(),
       fuses: t.int(),
       resolver: t.hex(),
       expiresAt: t.bigint(),
@@ -44,7 +46,7 @@ export const schema = {
       id: t.hex().primaryKey(), // registry address
       parentRegistry: t.hex(), // null for the root
       labelId: t.hex(), // the parent entry that points here
-      node: t.hex(), // namehash of the name this registry holds children for
+      node: t.hex().short(), // namehash of the name this registry holds children for
       name: t.text(),
       createdAt: t.bigint().notNull(),
     },
@@ -60,11 +62,11 @@ export const schema = {
       labelId: t.hex().notNull(),
       labelhash: t.hex(),
       label: t.text(),
-      node: t.hex(), // namehash(name), the same value as ENSv1's node for the name
+      node: t.hex().short(), // namehash(name), the same value as ENSv1's node for the name
       name: t.text(),
       tokenId: t.hex(),
       status: t.text().notNull(), // 'registered' | 'reserved' | 'unregistered'
-      owner: t.hex(),
+      owner: t.hex().short(),
       expiresAt: t.bigint(),
       resolver: t.hex(),
       subregistry: t.hex(),
@@ -84,7 +86,7 @@ export const schema = {
       labelhash: t.hex().notNull(),
       label: t.text(),
       name: t.text(),
-      node: t.hex(),
+      node: t.hex().short(),
       owner: t.hex(), // owner on ENSv2 after the migration
       path: t.text().notNull(), // 'unlocked' | 'locked'
       blockNumber: t.bigint().notNull(),
