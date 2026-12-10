@@ -24,7 +24,6 @@ async function registriesForNode(db: Db, node: Hex): Promise<Hex[]> {
 
 const MAX_LIMIT = 1000
 const STATS_TTL_MS = 5 * 60_000
-const GRACE_PERIOD = 90n * 86400n
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body, jsonReplacer), {
@@ -242,7 +241,7 @@ export function createApi(getDb: () => Db) {
   })
 
   // Totals, migrations per UTC day, and the share of live v1 .eth names. Cached: the live-name
-  // count scans every .eth 2LD.
+  // count scans every ETHRegistry reservation.
   // Concurrent requests share one in-flight computation; a failure isn't cached.
   let stats: { at: number; body: Promise<unknown> } | undefined
   app.get('/v2/migrations/stats', async () => {
@@ -267,7 +266,7 @@ export function createApi(getDb: () => Db) {
         .select((eb) => eb.fn.countAll<string>().as('n'))
         .where('registry', '=', ENSV2.ethRegistry.toLowerCase() as Hex)
         .where('status', '=', 'reserved')
-        .where('expiresAt', '>=', now - GRACE_PERIOD)
+        .where('expiresAt', '>=', now)
         .executeTakeFirstOrThrow(),
     ])
     const days = new Map<string, { unlocked: number; locked: number }>()
@@ -286,7 +285,8 @@ export function createApi(getDb: () => Db) {
       unlocked,
       locked: rows.length - unlocked,
       last24h,
-      // v1 names still reserved on ENSv2 (active or in grace) plus those already migrated.
+      // v1 names whose ENSv2 reservation hasn't expired, plus those already migrated. A reservation's
+      // expiry runs past the v1 expiry (by 62 days in the names checked), so it covers most of grace.
       liveV1Names: Number(live.n) + rows.length,
       daily: [...days].sort(([a], [b]) => a.localeCompare(b)).map(([day, d]) => ({ day, ...d })),
       updatedAt: Number(now),

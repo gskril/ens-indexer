@@ -61,7 +61,7 @@ Deploys are zero-downtime on Postgres. A new build replays cached logs into its 
 | `GET /v2/node/:node` | An ENSv2 name by its namehash. |
 | `GET /v2/names` | List ENSv2 names. Filters: `owner`, `registry` (address), `parent` (namehash), `status` (`registered\|reserved\|unregistered`). Same sorting and paging as `/names`. |
 | `GET /v2/migrations` | v1 .eth names migrated to ENSv2 (through the unlocked or locked migration controller), newest first. Filter: `path` (`unlocked\|locked`). Paging as `/names`. |
-| `GET /v2/migrations/stats` | Migration totals by path, the last 24 hours, migrations per UTC day, and the number of live v1 .eth names (reserved on ENSv2 and active or in grace, plus those already migrated). Cached for 5 minutes. |
+| `GET /v2/migrations/stats` | Migration totals by path, the last 24 hours, migrations per UTC day, and the number of live v1 .eth names (unexpired ENSv2 reservations plus names already migrated). Cached for 5 minutes. |
 | `GET /health`, `/ready`, `/status` | Indexer health, readiness and sync status. |
 
 `bigint` values are returned as strings.
