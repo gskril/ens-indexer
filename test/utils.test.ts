@@ -59,7 +59,7 @@ describe('normalization', () => {
     const hash = labelhash('x').slice(2)
     expect(normalizeName('Nick.ETH')).toBe('nick.eth')
     expect(normalizeName(`[${hash.toUpperCase()}].eth`)).toBe(`[${hash}].eth`)
-    expect(() => normalizeName('a_b​.eth')).toThrow()
+    for (const bad of ['a_b.eth', 'nick.eth.', '.eth', 'a..eth']) expect(() => normalizeName(bad)).toThrow()
   })
 
   test('isNormalized', () => {

@@ -66,14 +66,18 @@ export function decodeDnsName(bytes: ByteArray): { label: string; labelhash: Hex
 const ENCODED_LABELHASH = /^\[[0-9a-f]{64}\]$/
 
 /**
- * A name typed by a user, normalized per ENSIP-15 (e.g. `Nick.eth` -> `nick.eth`) so it hashes to the
+ * A name typed by a user, normalized per ENSIP-15 (empty labels are an error) (e.g. `Nick.eth` -> `nick.eth`) so it hashes to the
  * node it was registered under. Encoded labelhashes (`[<hash>]`) pass through. Throws if a label
  * can't be normalized.
  */
 export function normalizeName(name: string): string {
+  if (name === '') return ''
   return name
     .split('.')
-    .map((l) => (ENCODED_LABELHASH.test(l.toLowerCase()) ? l.toLowerCase() : normalize(l)))
+    .map((l) => {
+      if (l === '') throw new Error('empty label')
+      return ENCODED_LABELHASH.test(l.toLowerCase()) ? l.toLowerCase() : normalize(l)
+    })
     .join('.')
 }
 
