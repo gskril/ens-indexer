@@ -23,5 +23,7 @@ const die = (e: Error) => {
   console.error(`indexer failed: ${e.message}`)
   process.exit(1)
 }
-indexer.done.catch(die)
+// `done` resolves after close(), or when a newer deploy of the same build took over the tables:
+// exit 0 so Railway's on-failure restart doesn't bring this process back.
+indexer.done.then(() => process.exit(0), die)
 await indexer.start().catch(die)
