@@ -31,11 +31,10 @@ export const indexer = createIndexer({
   // Postgres in production, a SQLite file otherwise.
   database: env.DATABASE_URL ?? env.DATABASE_PATH ?? 'ens.db',
   databaseSchema: env.DATABASE_SCHEMA,
-  // Backfill time is mostly one-row reads of `name`, so during a backfill the cache holds all of it
-  // (~840 bytes per row, ~3.8GB at 4.5M rows) and a resumed backfill loads it at startup. Once live,
-  // the cache drops to the library's default 250k rows.
-  maxCacheRows: env.MAX_CACHE_ROWS ? Number(env.MAX_CACHE_ROWS) : 4_500_000,
-  preload: ['name'],
+  // Cached rows cost ~1.4KB each in practice (2M rows held ~2.9GB on Railway), so 3M stays well
+  // inside the 6GB limit. Handlers' `prefetch` lists batch the reads of rows that aren't cached.
+  // Once live, the cache drops to the library's default 250k rows.
+  maxCacheRows: env.MAX_CACHE_ROWS ? Number(env.MAX_CACHE_ROWS) : 3_000_000,
   // The build id hashes handler source, but not helpers they import (src/utils.ts) or ABIs
   // imported from elsewhere. Bump this when those change in a way that affects indexed data.
   version: env.INDEXER_VERSION ?? '1',

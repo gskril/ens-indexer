@@ -19,14 +19,14 @@ indexer.on('Registry:NewOwner', async ({ event, db }) => {
     },
     { parentId: parentNode, labelhash, owner },
   )
-})
+}, { prefetch: (event) => [['name', { id: getNodeFromParentNodeAndLabelhash(event.args.node, event.args.label) }]] })
 
 // Logged when the resolver for a node changes.
 indexer.on('Registry:NewResolver', async ({ event, db }) => {
   const { node, resolver } = event.args
 
   await db.update('name', { id: node }, { resolver })
-})
+}, { prefetch: (event) => [['name', { id: event.args.node }]] })
 
 // Logged when the owner of a node transfers ownership to a new account.
 indexer.on('Registry:Transfer', async ({ event, db }) => {
@@ -37,4 +37,4 @@ indexer.on('Registry:Transfer', async ({ event, db }) => {
     { id: node, owner, createdAt: event.block.timestamp },
     { owner },
   )
-})
+}, { prefetch: (event) => [['name', { id: event.args.node }]] })
