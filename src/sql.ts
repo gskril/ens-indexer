@@ -2,7 +2,7 @@ import { jsonReplacer } from '@gregskril/evm-indexer/schema'
 import { SQL } from 'bun'
 import { timingSafeEqual } from 'node:crypto'
 
-import { type LiveState, schemaDoc } from './docs'
+import { schemaDoc } from './docs'
 
 /**
  * `POST /internal/sql`: run one read-only query, for internal tools. Body `{ "sql": "...", "limit"?: n }`.
@@ -19,14 +19,14 @@ import { type LiveState, schemaDoc } from './docs'
 const DEFAULT_LIMIT = 1000
 const MAX_LIMIT = 10_000
 const TIMEOUT_MS = 10_000
+/** A build instance whose heartbeat is newer than this is running. */
+const HEARTBEAT_FRESH_MS = 5 * 60_000
 
 export type SqlOptions = {
   url: string
   apiKey: string
   schema?: string
   timeoutMs?: number
-  /** Which instance is live and which one this process is building, for `GET /internal/schema`. */
-  builds?: () => Pick<LiveState, 'liveBuild' | 'building'>
 }
 
 function keyMatches(given: string | null | undefined, expected: string) {
@@ -51,12 +51,31 @@ export function createSqlHandler(opts: SqlOptions) {
   const pool = new SQL({ url: opts.url, max: 2, idleTimeout: 60, prepare: false })
   const timeoutMs = opts.timeoutMs ?? TIMEOUT_MS
 
-  /** `GET /internal/schema`: the data dictionary, with which tables have a view (are live) right now. */
+  /**
+   * `GET /internal/schema`: the data dictionary, with which tables have a view (are live) right now and
+   * which instances are live and building. Read from the database, not this process, since the process
+   * serving the API is usually the old live one while a new build replays elsewhere.
+   */
   async function describe(): Promise<Response> {
-    const rows = await pool`SELECT table_schema AS s, table_name AS t FROM information_schema.views WHERE table_schema = ${opts.schema ?? 'public'}`
-    const views = new Set<string>([...rows].map((r: { t: string }) => r.t))
-    const builds = opts.builds?.() ?? { liveBuild: null, building: null }
-    return json(schemaDoc({ ...builds, pgSchema: opts.schema ?? 'public', views }))
+    const pgSchema = opts.schema ?? 'public'
+    const [views, live, building] = await pool.begin(async (tx) => {
+      await tx`SELECT set_config('search_path', ${pgSchema}, true)`
+      return Promise.all([
+        // pg_views, unlike information_schema, lists views the role has no privilege on.
+        tx`SELECT viewname FROM pg_views WHERE schemaname = ${pgSchema}`,
+        tx`SELECT value FROM _meta WHERE key = 'live_build'`,
+        tx`SELECT id FROM _builds WHERE heartbeat_at > ${Date.now() - HEARTBEAT_FRESH_MS} ORDER BY started_at`,
+      ])
+    })
+    const liveBuild: string | null = live[0]?.value ?? null
+    return json(
+      schemaDoc({
+        liveBuild,
+        building: [...building].map((r: { id: string }) => r.id).filter((id) => id !== liveBuild),
+        pgSchema,
+        views: new Set([...views].map((r: { viewname: string }) => r.viewname)),
+      }),
+    )
   }
 
   return async function handle(req: Request): Promise<Response> {

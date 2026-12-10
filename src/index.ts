@@ -22,10 +22,6 @@ const sql =
         url: sqlUrl,
         apiKey: process.env.SQL_API_KEY,
         schema: process.env.DATABASE_SCHEMA,
-        builds: () => {
-          const st = indexer.status()
-          return { liveBuild: st.liveBuild, building: st.instance }
-        },
       })
     : null
 if (sql && !process.env.SQL_DATABASE_URL) console.warn('/internal/sql uses DATABASE_URL: set SQL_DATABASE_URL to a SELECT-only role')
@@ -45,7 +41,7 @@ indexer.serve({
     // Self-description for agents and clients, served while syncing too.
     if (url.pathname === '/' || url.pathname === '/openapi.json') {
       // Behind a proxy (Railway) the request URL is http://; the public URL is https.
-      const proto = req.headers.get('x-forwarded-proto') ?? url.protocol.slice(0, -1)
+      const proto = req.headers.get('x-forwarded-proto')?.split(',')[0]?.trim() || url.protocol.slice(0, -1)
       const spec = openapi(`${proto}://${url.host}`)
       if (url.pathname === '/openapi.json') return Response.json(spec, { headers: { 'access-control-allow-origin': '*' } })
       return Response.json({ name: spec.info.title, description: spec.info.description, openapi: '/openapi.json', endpoints: Object.keys(spec.paths) })

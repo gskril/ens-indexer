@@ -15,18 +15,18 @@ type Docs = { [T in keyof typeof schema]: { description: string; columns: { [C i
 
 export const TABLE_DOCS: Docs = {
   name: {
-    description: 'ENSv1 names (registry, .eth registrar and NameWrapper), one row per node. Includes stubs for names now on ENSv2.',
+    description: 'ENSv1 names (registry, .eth registrar and NameWrapper), one row per node. Names on ENSv2 keep a stub row here, and names registered only on ENSv2 may have none: see v2Name.',
     columns: {
       id: 'Namehash of the name (the node). Fastest way to look a name up.',
       parentId: "Namehash of the parent name. .eth 2LDs have parentId = namehash('eth').",
       labelhash: 'keccak256 of the label.',
       label: 'The label as registered (not normalized). Null when never seen in plaintext (e.g. subnames created on the registry and never wrapped) or not showable as text.',
       name: 'Full name as registered (not normalized). Null when the label was never seen in plaintext. Labels not showable as text appear as [<labelhash>].',
-      owner: 'ENSv1 registry owner. The NameWrapper contract for wrapped names, the migration graveyard for names moved to ENSv2.',
-      wrappedOwner: 'NameWrapper token owner. Null if the name was never wrapped, the zero address once unwrapped.',
-      fuses: 'NameWrapper fuses. Null if never wrapped. Ignore once expiresAt has passed.',
+      owner: 'ENSv1 owner. For .eth 2LDs, whichever of the registry owner or the registrar token owner changed last. The NameWrapper contract for wrapped names; the migration graveyard for names moved to ENSv2.',
+      wrappedOwner: 'NameWrapper token owner. Null if not wrapped (never wrapped, or unwrapped).',
+      fuses: 'NameWrapper fuses. Null if never wrapped; kept after unwrapping. Ignore once expiresAt has passed.',
       resolver: 'ENSv1 resolver address.',
-      expiresAt: 'Expiry, unix seconds. .eth 2LDs: registrar expiry (90-day grace follows), or the NameWrapper expiry if wrapped. Null for subnames that were never wrapped.',
+      expiresAt: 'Expiry, unix seconds. The last of the registrar or NameWrapper expiry to be written: for a .eth 2LD that was ever wrapped it may be the NameWrapper expiry (grace included). Null for subnames that were never wrapped.',
       createdAt: 'First seen, unix seconds.',
     },
   },
@@ -34,10 +34,10 @@ export const TABLE_DOCS: Docs = {
     description: 'ENSv2 registry contracts and where each hangs in the registry tree.',
     columns: {
       id: 'Registry address.',
-      parentRegistry: 'Address of the registry whose entry points here. Null for the root.',
+      parentRegistry: 'Address of the registry whose entry points here. The root and ETHRegistry have no rows.',
       labelId: 'labelId of the parent entry that points here.',
-      node: 'Namehash of the name this registry holds children for (e.g. the ETHRegistry holds children of eth).',
-      name: 'That name as text, when known.',
+      node: 'Namehash of the name this registry holds children for. Null if the parent entry is unknown.',
+      name: 'That name as text. Null if unknown.',
       createdAt: 'First linked, unix seconds.',
     },
   },
@@ -94,11 +94,11 @@ const INTERNAL_TABLES: Record<string, string> = {
 }
 
 export const GOTCHAS = [
-  "Query the views (name, v2Name, v2Registry, v2Migration). They point at the live build. Tables named <view>__<instance> are per-build copies: the one matching liveBuild backs the views, the one matching `building` is a reindex in progress (incomplete), any other is stale. A table with live: false has no view yet because its build isn't live.",
+  "Query the views (name, v2Name, v2Registry, v2Migration). They point at the live build. Tables named <view>__<instance> are per-build copies: the one matching liveBuild backs the views, ones in `building` are reindexes in progress (incomplete), any other is stale. A table with live: false has no view yet because no live build has it.",
   'Identifiers are camelCase, so quote them: SELECT "parentId", "expiresAt" FROM name; SELECT * FROM "v2Name".',
   "Hex values (addresses, hashes, nodes) are stored lower-case. Compare with lower('0xAbC...').",
   'bigint columns are numeric(78,0) (unix seconds for times) and come back as strings. Cast to compare with now: "expiresAt" > extract(epoch from now()).',
-  `ENSv1 names owned by the migration graveyard (owner or "wrappedOwner" = '0xda021a2c1c2f99574d861ef8c6fa745851beb7f6') live on ENSv2: their name row is a stub, so take owner, resolver and expiry from "v2Name" joined on node = id. GET /name does this merge for you.`,
+  `A name is on ENSv2 when it has a "v2Name" row with status = 'registered' (join node = id), or its ENSv1 owner or "wrappedOwner" is the migration graveyard '0xda021a2c1c2f99574d861ef8c6fa745851beb7f6'. Its name row is then a stub: take owner, resolver and expiry from "v2Name". Names registered only on ENSv2 may have no name row at all, so start from "v2Name" for those. GET /name and /node do this merge for you.`,
   "A .eth 2LD stays registered for a 90-day grace period after \"expiresAt\" (expiresAt + 7776000). If the name was ever wrapped (fuses not null), expiresAt may be the NameWrapper's, which already includes the grace period. Subnames with a null expiresAt don't expire.",
   'A label shown as [<64 hex chars>] in name (with label null) was registered but can\'t be shown as text (contains NUL, ".", "[" or "]", or isn\'t valid UTF-8). A null label or name means the label was never seen in plaintext.',
   "Labels and names are stored as registered, not ENSIP-15 normalized (e.g. 'Nick.eth' and 'nick.eth' are different nodes). To find a name a user typed, normalize it and look up by namehash (id / node), or use GET /name/:name.",
@@ -106,13 +106,13 @@ export const GOTCHAS = [
   `Useful nodes: eth = ${namehash('eth')}, root = 0x${'0'.repeat(64)}.`,
 ]
 
-export type LiveState = { liveBuild: string | null; building: string | null; pgSchema: string; views: Set<string> }
+export type LiveState = { liveBuild: string | null; building: string[]; pgSchema: string; views: Set<string> }
 
 /** The data dictionary served by `GET /internal/schema`. */
 export function schemaDoc(live: LiveState) {
   return {
     liveBuild: live.liveBuild,
-    building: live.building === live.liveBuild ? null : live.building,
+    building: live.building,
     pgSchema: live.pgSchema,
     tables: Object.entries(schema).map(([name, table]) => {
       const docs = TABLE_DOCS[name as keyof Docs]
@@ -169,8 +169,8 @@ const page = (item: object) => ok({ type: 'object', properties: { items: { type:
 const q = (name: string, description: string, schema: object = { type: 'string' }) => ({ name, in: 'query', required: false, description, schema })
 const p = (name: string, description: string) => ({ name, in: 'path', required: true, description, schema: { type: 'string' } })
 const paging = [
-  q('limit', 'Page size, 1-1000.', { type: 'integer', default: 100, minimum: 1, maximum: 1000 }),
-  q('offset', 'Rows to skip.', { type: 'integer', default: 0, minimum: 0 }),
+  q('limit', 'Page size. Clamped to 1-1000; invalid values mean 100.', { type: 'integer', default: 100 }),
+  q('offset', 'Rows to skip. Invalid values mean 0.', { type: 'integer', default: 0 }),
 ]
 const sorting = [
   q('orderBy', 'Sort column.', { type: 'string', enum: ['createdAt', 'expiresAt'], default: 'createdAt' }),
@@ -295,7 +295,7 @@ export function openapi(serverUrl?: string) {
           tags: ['internal'],
           summary: 'Tables, columns and gotchas for POST /internal/sql. Read this before writing SQL.',
           security: [{ apiKey: [] }, { bearer: [] }],
-          responses: { 200: ok(ref('SchemaDoc')), 401: err('Missing or wrong API key') },
+          responses: { 200: ok(ref('SchemaDoc')), 401: err('Missing or wrong API key'), 500: err('The database could not be read') },
         },
       },
       '/internal/sql': {
@@ -345,13 +345,13 @@ export function openapi(serverUrl?: string) {
         NameWithParent: { allOf: [ref('Name'), { type: 'object', properties: { parent: { ...nameRow, nullable: true, description: 'The parent\'s ENSv1 row.' } } }] },
         V2Name: rowSchema('v2Name'),
         V2Registry: rowSchema('v2Registry'),
-        V2NameWithRegistry: { allOf: [ref('V2Name'), { type: 'object', properties: { subregistryInfo: { allOf: [ref('V2Registry')], nullable: true } } }] },
+        V2NameWithRegistry: { allOf: [ref('V2Name'), { type: 'object', properties: { subregistryInfo: { ...rowSchema('v2Registry'), nullable: true } } }] },
         V2Migration: rowSchema('v2Migration'),
         SchemaDoc: {
           type: 'object',
           properties: {
             liveBuild: { type: 'string', nullable: true, description: 'Instance the views point at.' },
-            building: { type: 'string', nullable: true, description: 'Instance being built by a reindex, if any. Its tables are incomplete.' },
+            building: { type: 'array', items: { type: 'string' }, description: 'Instances being built by a reindex (fresh heartbeat, not live). Their tables are incomplete.' },
             pgSchema: { type: 'string' },
             tables: { type: 'array', items: { type: 'object' } },
             internalTables: { type: 'object', additionalProperties: { type: 'string' } },

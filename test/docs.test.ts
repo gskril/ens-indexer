@@ -11,7 +11,7 @@ describe('docs', () => {
   })
 
   test('schema doc describes every column', () => {
-    const doc = schemaDoc({ liveBuild: 'a', building: 'b', pgSchema: 'public', views: new Set(['name']) })
+    const doc = schemaDoc({ liveBuild: 'a', building: ['b'], pgSchema: 'public', views: new Set(['name']) })
     expect(doc.tables.find((t) => t.name === 'name')?.live).toBe(true)
     expect(doc.tables.find((t) => t.name === 'v2Name')?.live).toBe(false)
     for (const t of doc.tables) for (const c of t.columns) expect(c.description, `${t.name}.${c.name}`).toBeTruthy()
