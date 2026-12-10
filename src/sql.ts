@@ -60,8 +60,9 @@ export function createSqlHandler(opts: SqlOptions) {
     const wrapped = `SELECT * FROM (\n${query}\n) AS q LIMIT $1`
 
     const started = performance.now()
-    const conn = await pool.reserve()
+    let conn: Awaited<ReturnType<SQL['reserve']>> | undefined
     try {
+      conn = await pool.reserve()
       await conn.unsafe('BEGIN READ ONLY')
       await conn.unsafe(`SET LOCAL statement_timeout = ${Math.floor(timeoutMs)}`)
       if (opts.schema) await conn.unsafe(`SELECT set_config('search_path', $1, true)`, [opts.schema])
@@ -72,8 +73,10 @@ export function createSqlHandler(opts: SqlOptions) {
     } catch (e: any) {
       return json({ error: e?.message ?? String(e), code: e?.errno ?? e?.code }, 400)
     } finally {
-      await conn.unsafe('ROLLBACK').catch(() => {})
-      conn.release()
+      // Session advisory locks survive ROLLBACK, and a caller could block the indexer's locks with one.
+      await conn?.unsafe('ROLLBACK').catch(() => {})
+      await conn?.unsafe('SELECT pg_advisory_unlock_all()').catch(() => {})
+      conn?.release()
     }
   }
 }

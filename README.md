@@ -73,12 +73,16 @@ curl -X POST $HOST/internal/sql -H "x-api-key: $SQL_API_KEY" -d '{"sql": "SELECT
 
 Returns `{ rows, rowCount, truncated, ms }`. `limit` defaults to 1000 (max 10000). The query runs as a subquery of `SELECT * FROM (...) LIMIT n`, so it must be a single `SELECT` (or `WITH ... SELECT`), in a `READ ONLY` transaction with a 10s statement timeout, on a pool of 2 connections. Also set `SQL_DATABASE_URL` to a `SELECT`-only role: a superuser can still call functions such as `pg_terminate_backend` in a read-only transaction.
 
+Replace `postgres` with the role in `DATABASE_URL` and `public` with `DATABASE_SCHEMA` (run it after the first start if the indexer creates that schema):
+
 ```sql
 CREATE ROLE claude_ro LOGIN PASSWORD '...';
 GRANT USAGE ON SCHEMA public TO claude_ro;
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO claude_ro;
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT SELECT ON TABLES TO claude_ro;
 ```
+
+`EXPLAIN`, `SHOW` and bare `VALUES`/`TABLE` aren't supported, and duplicate column names collapse to the last one.
 
 ### Name metadata
 

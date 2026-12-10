@@ -19,6 +19,7 @@ const sql =
   process.env.SQL_API_KEY && sqlUrl && /^postgres(ql)?:\/\//.test(sqlUrl)
     ? createSqlHandler({ url: sqlUrl, apiKey: process.env.SQL_API_KEY, schema: process.env.DATABASE_SCHEMA })
     : null
+if (sql && !process.env.SQL_DATABASE_URL) console.warn('/internal/sql uses DATABASE_URL: set SQL_DATABASE_URL to a SELECT-only role')
 
 // /health, /ready and /status come from the indexer; everything else goes to the API.
 // Until the first sync publishes its tables there is nothing to query: say so instead of a 500.
