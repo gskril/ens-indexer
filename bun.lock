@@ -5,7 +5,7 @@
     "": {
       "name": "ens-indexer",
       "dependencies": {
-        "@gregskril/evm-indexer": "https://pkg.pr.new/gskril/evm-indexer/@gregskril/evm-indexer@ff436d2",
+        "@gregskril/evm-indexer": "https://pkg.pr.new/gskril/evm-indexer/@gregskril/evm-indexer@6b51347",
         "hono": "^4.13.24",
         "kysely": "^0.29.9",
         "viem": "^2.58.10",
@@ -19,7 +19,7 @@
   "packages": {
     "@adraffy/ens-normalize": ["@adraffy/ens-normalize@1.11.1", "", {}, "sha512-nhCBV3quEgesuf7c7KYfperqSS14T8bYuvJ8PcLJp6znkZpFc0AuW4qBtr8eKVyPPe/8RSr7sglCWPU5eaxwKQ=="],
 
-    "@gregskril/evm-indexer": ["@gregskril/evm-indexer@https://pkg.pr.new/gskril/evm-indexer/@gregskril/evm-indexer@ff436d2", { "dependencies": { "kysely": "^0.29.9" }, "peerDependencies": { "viem": "^2.40.0" }, "hasInstallScript": true }, "sha512-zsuOmKZbDliLoy5lxq7gPiliXGCpcX1OXuQzPqdRPa0n8Il4gx3DunMYv/wE7MnVWSC+hMexEkJQmavUd/hDsA=="],
+    "@gregskril/evm-indexer": ["@gregskril/evm-indexer@https://pkg.pr.new/gskril/evm-indexer/@gregskril/evm-indexer@6b51347", { "dependencies": { "kysely": "^0.29.9" }, "peerDependencies": { "viem": "^2.40.0" }, "hasInstallScript": true }, "sha512-W4hULppM78adnqdl7hjw6pVdDedKTQQyPjLoy996qbf6N2T41Ut5zG7clSfCjOQ+g38/WNE+MioudcNBK/BkkQ=="],
 
     "@noble/ciphers": ["@noble/ciphers@1.3.0", "", {}, "sha512-2I0gnIVPtfnMw9ee9h1dJG7tp81+8Ob3OJb3Mv37rx5L40/b0i7djjCVvGOVqc9AEIQyvyu1i6ypKdFw8R8gQw=="],
 
