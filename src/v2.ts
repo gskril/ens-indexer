@@ -15,7 +15,21 @@ export const ENSV2 = {
   rootRegistryStartBlock: 26183742,
   ethRegistry: '0xf60aba43E1f7F3DAB1186Ff03B561401C9Df85E2',
   ethRegistryStartBlock: 26105621,
+  // v1 .eth names move to ENSv2 through these: the v1 token goes to the graveyard and the
+  // controller registers the name on the ETHRegistry, so it is that LabelRegistered's `sender`.
+  // Unlocked: unwrapped names and wrapped names without CANNOT_UNWRAP. Locked: wrapped names
+  // with CANNOT_UNWRAP burned, whose fuses become ENSv2 roles.
+  unlockedMigrationController: '0xab821ca676cf2e0790fa273526a165cfa86aeb64',
+  lockedMigrationController: '0x3cea18620883a69ed349b23328a3b6302598e51a',
 } as const
+
+/** The migration path of an ETHRegistry registration, or null if it isn't a migration from ENSv1. */
+export function migrationPath(sender: string): 'unlocked' | 'locked' | null {
+  const s = sender.toLowerCase()
+  if (s === ENSV2.unlockedMigrationController) return 'unlocked'
+  if (s === ENSV2.lockedMigrationController) return 'locked'
+  return null
+}
 
 /** The registry's storage key for a label: the labelhash, token id or resource with its 32-bit version zeroed. */
 export function labelIdOf(anyId: bigint): Hex {
