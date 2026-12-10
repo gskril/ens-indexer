@@ -12,7 +12,17 @@ import { indexer } from './indexer'
 const api = createApi(() => indexer.db)
 
 // /health, /ready and /status come from the indexer; everything else goes to the API.
-indexer.serve({ port: Number(process.env.PORT ?? 42069), fallback: (req) => api.fetch(req) })
+// Until the first sync publishes its tables there is nothing to query: say so instead of a 500.
+const notLiveYet = () => {
+  const { phase, chains } = indexer.status()
+  const progress = Object.fromEntries(Object.entries(chains).map(([name, c]) => [name, { cursor: c.cursor }]))
+  return Response.json({ error: 'The index is still syncing and not live yet. See /status for progress.', phase, chains: progress }, { status: 503, headers: { 'retry-after': '60' } })
+}
+
+indexer.serve({
+  port: Number(process.env.PORT ?? 42069),
+  fallback: (req) => (indexer.status().liveBuild === null ? notLiveYet() : api.fetch(req)),
+})
 
 process.on('SIGTERM', () => void indexer.close().then(() => process.exit(0)))
 process.on('SIGINT', () => void indexer.close().then(() => process.exit(0)))
