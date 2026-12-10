@@ -8,8 +8,18 @@ import './handlers/v2Registry'
 
 import { createApi } from './api'
 import { indexer } from './indexer'
+import { createSqlHandler } from './sql'
 
 const api = createApi(() => indexer.db)
+
+// Internal read-only SQL, enabled by SQL_API_KEY on Postgres. It answers while syncing too,
+// so build tables can be inspected before the first go-live.
+const sqlUrl = process.env.SQL_DATABASE_URL || process.env.DATABASE_URL
+const sql =
+  process.env.SQL_API_KEY && sqlUrl && /^postgres(ql)?:\/\//.test(sqlUrl)
+    ? createSqlHandler({ url: sqlUrl, apiKey: process.env.SQL_API_KEY, schema: process.env.DATABASE_SCHEMA })
+    : null
+if (sql && !process.env.SQL_DATABASE_URL) console.warn('/internal/sql uses DATABASE_URL: set SQL_DATABASE_URL to a SELECT-only role')
 
 // /health, /ready and /status come from the indexer; everything else goes to the API.
 // Until the first sync publishes its tables there is nothing to query: say so instead of a 500.
@@ -21,7 +31,10 @@ const notLiveYet = () => {
 
 indexer.serve({
   port: Number(process.env.PORT ?? 42069),
-  fallback: (req) => (indexer.status().liveBuild === null ? notLiveYet() : api.fetch(req)),
+  fallback: (req) => {
+    if (sql && new URL(req.url).pathname === '/internal/sql') return sql(req)
+    return indexer.status().liveBuild === null ? notLiveYet() : api.fetch(req)
+  },
 })
 
 process.on('SIGTERM', () => void indexer.close().then(() => process.exit(0)))
