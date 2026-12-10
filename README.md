@@ -43,6 +43,8 @@ RPC_URL=https://ethereum.reth.rs/rpc bun start
 | `PORT` | HTTP port. Default `42069`. |
 | `INDEXER_VERSION` | Bump to force a rebuild when something the build id can't see changes, such as `src/utils.ts` or an ABI. |
 | `STOP_BLOCK` | Stop at this block instead of following the head (benchmarks). |
+| `SQL_API_KEY` | Enables `POST /internal/sql` (see below). Unset, the endpoint doesn't exist. Postgres only. |
+| `SQL_DATABASE_URL` | Connection string for `/internal/sql`. Point it at a role that can only `SELECT`. Defaults to `DATABASE_URL`. |
 | `START_BACK` | Start every contract this many blocks before the head (local testing with a non-archive RPC). Never set it in production. |
 
 Deploys are zero-downtime on Postgres. A new build replays cached logs into its own tables, and the views switch to it only once it reaches the head. Point your platform's healthcheck at `/ready`. See the [evm-indexer README](https://github.com/gskril/evm-indexer#deploying-on-railway) for details.
@@ -60,6 +62,23 @@ Deploys are zero-downtime on Postgres. A new build replays cached logs into its 
 | `GET /health`, `/ready`, `/status` | Indexer health, readiness and sync status. |
 
 `bigint` values are returned as strings.
+
+### Internal SQL
+
+`POST /internal/sql` runs one read-only query, for internal tools. It's enabled by `SQL_API_KEY` and takes the key in `x-api-key` or `Authorization: Bearer`.
+
+```bash
+curl -X POST $HOST/internal/sql -H "x-api-key: $SQL_API_KEY" -d '{"sql": "SELECT name FROM name ORDER BY length(name) DESC", "limit": 10}'
+```
+
+Returns `{ rows, rowCount, truncated, ms }`. `limit` defaults to 1000 (max 10000). The query runs as a subquery of `SELECT * FROM (...) LIMIT n`, so it must be a single `SELECT` (or `WITH ... SELECT`), in a `READ ONLY` transaction with a 10s statement timeout, on a pool of 2 connections. Also set `SQL_DATABASE_URL` to a `SELECT`-only role: a superuser can still call functions such as `pg_terminate_backend` in a read-only transaction.
+
+```sql
+CREATE ROLE claude_ro LOGIN PASSWORD '...';
+GRANT USAGE ON SCHEMA public TO claude_ro;
+GRANT SELECT ON ALL TABLES IN SCHEMA public TO claude_ro;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT SELECT ON TABLES TO claude_ro;
+```
 
 ### Name metadata
 
