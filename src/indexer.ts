@@ -31,6 +31,8 @@ export const indexer = createIndexer({
   // Postgres in production, a SQLite file otherwise.
   database: env.DATABASE_URL ?? env.DATABASE_PATH ?? 'ens.db',
   databaseSchema: env.DATABASE_SCHEMA,
+  // ~840 bytes per cached `name` row, so ~1.7GB. Backfill time is mostly reads of rows that fell out of the cache.
+  maxCacheRows: env.MAX_CACHE_ROWS ? Number(env.MAX_CACHE_ROWS) : 2_000_000,
   // The build id hashes handler source, but not helpers they import (src/utils.ts) or ABIs
   // imported from elsewhere. Bump this when those change in a way that affects indexed data.
   version: env.INDEXER_VERSION ?? '1',
