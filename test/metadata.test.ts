@@ -38,13 +38,18 @@ const v2 = (over = {}) => ({
 
 describe('pickV2', () => {
   test('a reservation only decides a name with no ENSv1 row', () => {
-    expect(pickV2([v2({ status: 'reserved' })], true)).toBeUndefined()
-    expect(pickV2([v2({ status: 'reserved' })], false)?.status).toBe('reserved')
+    expect(pickV2([v2({ status: 'reserved' })], v1())).toBeUndefined()
+    expect(pickV2([v2({ status: 'reserved' })], undefined)?.status).toBe('reserved')
+  })
+
+  test('an unregistered row only decides a migrated name', () => {
+    expect(pickV2([v2({ status: 'unregistered' })], v1())).toBeUndefined()
+    expect(pickV2([v2({ status: 'unregistered' })], v1({ owner: '0xda021a2c1c2f99574d861ef8c6fa745851beb7f6' }))?.status).toBe('unregistered')
   })
 
   test('prefers the registered row', () => {
     const rows = [v2({ status: 'unregistered', updatedAt: 9n }), v2({ status: 'registered', updatedAt: 1n })]
-    expect(pickV2(rows, true)?.status).toBe('registered')
+    expect(pickV2(rows, v1())?.status).toBe('registered')
   })
 })
 
@@ -57,12 +62,15 @@ describe('nameMetadata', () => {
   test('.eth 2LD lifecycle', () => {
     expect(nameMetadata(v1({ expiresAt: NOW - DAY }), undefined, NOW).status).toBe('grace')
     expect(nameMetadata(v1({ expiresAt: NOW - 91n * DAY }), undefined, NOW).status).toBe('expired')
+    // Wrapped once: the stored expiry may already include grace.
+    expect(nameMetadata(v1({ expiresAt: NOW - DAY, fuses: 196608 }), undefined, NOW).status).toBe('expired')
   })
 
   test('a wrapped subname past its expiry only expires once emancipated', () => {
     const sub = { parentId: namehash('nick.eth'), wrappedOwner: '0x0000000000000000000000000000000000000003', expiresAt: 0n }
     expect(nameMetadata(v1({ ...sub, fuses: 0 }), undefined, NOW).status).toBe('active')
     expect(nameMetadata(v1({ ...sub, fuses: 65536 }), undefined, NOW).status).toBe('expired')
+    expect(nameMetadata(v1({ ...sub, wrappedOwner: null, fuses: 65536 }), undefined, NOW).status).toBe('active')
   })
 
   test('wrapper state from fuses', () => {

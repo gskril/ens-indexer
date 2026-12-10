@@ -72,7 +72,7 @@ Deploys are zero-downtime on Postgres. A new build replays cached logs into its 
 | `wrapper` | ENSv1 NameWrapper state: `unwrapped`, `wrapped`, `emancipated` or `locked`. `null` on ENSv2 names. |
 | `registry` | The ENSv2 registry holding the name, `null` on ENSv1 names. |
 
-For a `v2` name, `owner`, `resolver` and `expiresAt` come from ENSv2: its ENSv1 row only holds a stub owned by the migration graveyard. `/names` lists names with an ENSv1 row (every .eth name registered in ENSv2 gets one), and its `owner` filter matches ENSv1 owners; use `/v2/names?owner=` for ENSv2 owners.
+For a `v2` name, `owner`, `resolver` and `expiresAt` come from ENSv2: its ENSv1 row only holds a stub owned by the migration graveyard. `/names` lists names with an ENSv1 row (every .eth name registered in ENSv2 gets one), and its `owner` filter and `orderBy` use ENSv1 values; use `/v2/names?owner=` for ENSv2 owners.
 
 Get all names owned by an address:
 

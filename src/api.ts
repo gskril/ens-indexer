@@ -61,7 +61,7 @@ export function createApi(getDb: () => Db) {
         v2.set(r.node!, [...(v2.get(r.node!) ?? []), r])
       }
     }
-    const picked = new Map(nodes.map((n) => [n, pickV2(v2.get(n) ?? [], v1.has(n))]))
+    const picked = new Map(nodes.map((n) => [n, pickV2(v2.get(n) ?? [], v1.get(n))]))
     const parents = await registryNodes(db, [...picked.values()].flatMap((r) => (r ? [r.registry] : [])))
     const now = nowSeconds()
     return nodes.flatMap((n) => {
