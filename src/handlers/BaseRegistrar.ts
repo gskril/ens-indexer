@@ -15,7 +15,7 @@ indexer.on('BaseRegistrar:Transfer', async ({ event, db }) => {
     { id: node, labelhash, owner: to, createdAt: event.block.timestamp },
     { owner: to },
   )
-})
+}, { prefetch: (event) => [['name', { id: getEth2LdNodeFromLabelhash(toHex(event.args.tokenId, { size: 32 })) }]] })
 
 // `NameRegistered` is always emitted after `Transfer`
 indexer.on('BaseRegistrar:NameRegistered', async ({ event, db }) => {
@@ -26,7 +26,7 @@ indexer.on('BaseRegistrar:NameRegistered', async ({ event, db }) => {
 
   // We don't need to update `owner` here because it's already handled in `Transfer`
   await db.update('name', { id: node }, { expiresAt: expires })
-})
+}, { prefetch: (event) => [['name', { id: getEth2LdNodeFromLabelhash(toHex(event.args.id, { size: 32 })) }]] })
 
 indexer.on('BaseRegistrar:NameRenewed', async ({ event, db }) => {
   const { id: tokenId, expires } = event.args
@@ -35,4 +35,4 @@ indexer.on('BaseRegistrar:NameRenewed', async ({ event, db }) => {
   const node = getEth2LdNodeFromLabelhash(labelhash)
 
   await db.update('name', { id: node }, { expiresAt: expires })
-})
+}, { prefetch: (event) => [['name', { id: getEth2LdNodeFromLabelhash(toHex(event.args.id, { size: 32 })) }]] })
