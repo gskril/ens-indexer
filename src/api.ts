@@ -3,6 +3,7 @@ import { Hono } from 'hono'
 import type { Kysely } from 'kysely'
 import { isAddress, isHex, namehash, zeroHash, type Hex } from 'viem'
 
+import { nameRow, nowSeconds, pickV2 } from './metadata'
 import type { Schema } from './schema'
 import { ENSV2 } from './v2'
 
@@ -37,26 +38,70 @@ const isNode = (v: string): v is Hex => isHex(v) && v.length === 66
 export function createApi(getDb: () => Db) {
   const app = new Hono()
 
-  async function withParent(row: NameRow | undefined) {
+  /** The parent node of each ENSv2 registry: the node it holds children for. */
+  async function registryNodes(db: Db, registries: Hex[]) {
+    const nodes = new Map<Hex, Hex | null>([
+      [ENSV2.rootRegistry.toLowerCase() as Hex, zeroHash],
+      [ENSV2.ethRegistry.toLowerCase() as Hex, ETH_NODE],
+    ])
+    const missing = [...new Set(registries)].filter((r) => !nodes.has(r))
+    if (missing.length > 0) {
+      const rows = await db.selectFrom('v2Registry').select(['id', 'node']).where('id', 'in', missing).execute()
+      for (const r of rows) nodes.set(r.id, r.node)
+    }
+    return nodes
+  }
+
+  /** ENSv1 rows (when there are any) for these nodes, merged with their ENSv2 entries and with `metadata` attached. */
+  async function withMetadata(db: Db, nodes: Hex[], v1Rows: NameRow[]) {
+    const v1 = new Map(v1Rows.map((r) => [r.id, r]))
+    const v2 = new Map<Hex, V2NameRow[]>()
+    if (nodes.length > 0) {
+      for (const r of await db.selectFrom('v2Name').selectAll().where('node', 'in', nodes).execute()) {
+        v2.set(r.node!, [...(v2.get(r.node!) ?? []), r])
+      }
+    }
+    const picked = new Map(nodes.map((n) => [n, pickV2(v2.get(n) ?? [], v1.get(n))]))
+    const parents = await registryNodes(db, [...picked.values()].flatMap((r) => (r ? [r.registry] : [])))
+    const now = nowSeconds()
+    return nodes.flatMap((n) => {
+      const row = v1.get(n)
+      const entry = picked.get(n)
+      if (!row && !entry) return []
+      return [nameRow(row, entry, entry ? (parents.get(entry.registry) ?? null) : null, now)]
+    })
+  }
+
+  /** One name by its node, from ENSv1 and ENSv2. Names registered since ENSv2 launched may only be in ENSv2. */
+  async function nameResponse(node: Hex) {
+    const db = getDb()
+    const v1 = await db.selectFrom('name').selectAll().where('id', '=', node).execute()
+    const [row] = await withMetadata(db, [node], v1)
     if (!row) return json({ error: 'Name not found' }, 404)
     const parent = row.parentId
-      ? await getDb().selectFrom('name').selectAll().where('id', '=', row.parentId).executeTakeFirst()
+      ? await db.selectFrom('name').selectAll().where('id', '=', row.parentId).executeTakeFirst()
       : undefined
     return json({ ...row, parent: parent ?? null })
   }
 
   // A single name by its normalized name, e.g. /name/nick.eth
   app.get('/name/:name', async (c) => {
-    const row = await getDb().selectFrom('name').selectAll().where('name', '=', c.req.param('name')).executeTakeFirst()
-    return withParent(row)
+    const name = c.req.param('name')
+    // ENSv1 rows don't always have a name (e.g. stubs left by ENSv2 registrations), so go by namehash.
+    let node: Hex
+    try {
+      node = namehash(name)
+    } catch {
+      return json({ error: 'Invalid name' }, 400)
+    }
+    return nameResponse(node)
   })
 
   // A single name by its namehash
   app.get('/node/:node', async (c) => {
     const node = c.req.param('node').toLowerCase()
     if (!isNode(node)) return json({ error: 'Invalid node' }, 400)
-    const row = await getDb().selectFrom('name').selectAll().where('id', '=', node).executeTakeFirst()
-    return withParent(row)
+    return nameResponse(node)
   })
 
   /**
@@ -85,7 +130,8 @@ export function createApi(getDb: () => Db) {
       query = query.where('parentId', '=', parent)
     }
 
-    const items = await query.orderBy(orderBy, order).orderBy('id').limit(limit).offset(offset).execute()
+    const rows = await query.orderBy(orderBy, order).orderBy('id').limit(limit).offset(offset).execute()
+    const items = await withMetadata(getDb(), rows.map((r) => r.id), rows)
     return json({ items, limit, offset })
   })
 

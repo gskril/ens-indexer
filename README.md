@@ -51,15 +51,28 @@ Deploys are zero-downtime on Postgres. A new build replays cached logs into its 
 
 | Endpoint | Description |
 | --- | --- |
-| `GET /name/:name` | A name by its full name, e.g. `/name/nick.eth`, with its `parent` row. |
-| `GET /node/:node` | A name by its namehash, with its `parent` row. |
-| `GET /names` | List names. Filters: `owner` (registry or NameWrapper owner), `parent` (namehash). Sorting: `orderBy=createdAt\|expiresAt`, `order=asc\|desc`. Paging: `limit` (max 1000), `offset`. |
+| `GET /name/:name` | A name by its full name, e.g. `/name/nick.eth`, with its `metadata` and `parent` row. Covers ENSv1 and ENSv2. |
+| `GET /node/:node` | A name by its namehash, with its `metadata` and `parent` row. |
+| `GET /names` | List names, each with its `metadata`. Filters: `owner` (ENSv1 registry or NameWrapper owner), `parent` (namehash). Sorting: `orderBy=createdAt\|expiresAt`, `order=asc\|desc`. Paging: `limit` (max 1000), `offset`. |
 | `GET /v2/name/:name` | An ENSv2 name, with the registry that holds its children (`subregistryInfo`). |
 | `GET /v2/node/:node` | An ENSv2 name by its namehash. |
 | `GET /v2/names` | List ENSv2 names. Filters: `owner`, `registry` (address), `parent` (namehash), `status` (`registered\|reserved\|unregistered`). Same sorting and paging as `/names`. |
 | `GET /health`, `/ready`, `/status` | Indexer health, readiness and sync status. |
 
 `bigint` values are returned as strings.
+
+### Name metadata
+
+`/name`, `/node` and `/names` attach a `metadata` object to each name:
+
+| Field | Values |
+| --- | --- |
+| `version` | `v2` once the name has an ENSv2 registration (migrated, or registered after ENSv2 launched), `v1` otherwise. |
+| `status` | `active`, `grace` (a .eth 2LD in the 90 days after expiry), `expired`, `reserved` (held without an owner in ENSv2) or `released` (unregistered in ENSv2). |
+| `wrapper` | ENSv1 NameWrapper state: `unwrapped`, `wrapped`, `emancipated` or `locked`. `null` on ENSv2 names. |
+| `registry` | The ENSv2 registry holding the name, `null` on ENSv1 names. |
+
+For a `v2` name, `owner`, `resolver` and `expiresAt` come from ENSv2: its ENSv1 row only holds a stub owned by the migration graveyard. `/names` lists names with an ENSv1 row (every .eth name registered in ENSv2 gets one), and its `owner` filter and `orderBy` use ENSv1 values; use `/v2/names?owner=` for ENSv2 owners.
 
 Get all names owned by an address:
 
