@@ -260,10 +260,13 @@ export function createApi(getDb: () => Db) {
     const now = BigInt(Math.floor(Date.now() / 1000))
     const [rows, live] = await Promise.all([
       db.selectFrom('v2Migration').select(['timestamp', 'path']).execute(),
+      // v1 expiries no longer say what's live: since ENSv2, v1 names that lapse go to the graveyard
+      // with a max expiry. Every live v1 name is a reserved entry on the ETHRegistry instead.
       db
-        .selectFrom('name')
+        .selectFrom('v2Name')
         .select((eb) => eb.fn.countAll<string>().as('n'))
-        .where('parentId', '=', ETH_NODE)
+        .where('registry', '=', ENSV2.ethRegistry.toLowerCase() as Hex)
+        .where('status', '=', 'reserved')
         .where('expiresAt', '>=', now - GRACE_PERIOD)
         .executeTakeFirstOrThrow(),
     ])
@@ -283,8 +286,8 @@ export function createApi(getDb: () => Db) {
       unlocked,
       locked: rows.length - unlocked,
       last24h,
-      // .eth 2LDs active or in their grace period on v1. Migrating leaves the v1 expiry as it was.
-      liveV1Names: Number(live.n),
+      // v1 names still reserved on ENSv2 (active or in grace) plus those already migrated.
+      liveV1Names: Number(live.n) + rows.length,
       daily: [...days].sort(([a], [b]) => a.localeCompare(b)).map(([day, d]) => ({ day, ...d })),
       updatedAt: Number(now),
     }
