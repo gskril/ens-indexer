@@ -7,6 +7,7 @@ import './handlers/NameWrapper'
 import './handlers/v2Registry'
 
 import { createApi } from './api'
+import { openapi } from './docs'
 import { indexer } from './indexer'
 import { createSqlHandler } from './sql'
 
@@ -17,7 +18,11 @@ const api = createApi(() => indexer.db)
 const sqlUrl = process.env.SQL_DATABASE_URL || process.env.DATABASE_URL
 const sql =
   process.env.SQL_API_KEY && sqlUrl && /^postgres(ql)?:\/\//.test(sqlUrl)
-    ? createSqlHandler({ url: sqlUrl, apiKey: process.env.SQL_API_KEY, schema: process.env.DATABASE_SCHEMA })
+    ? createSqlHandler({
+        url: sqlUrl,
+        apiKey: process.env.SQL_API_KEY,
+        schema: process.env.DATABASE_SCHEMA,
+      })
     : null
 if (sql && !process.env.SQL_DATABASE_URL) console.warn('/internal/sql uses DATABASE_URL: set SQL_DATABASE_URL to a SELECT-only role')
 
@@ -32,7 +37,16 @@ const notLiveYet = () => {
 indexer.serve({
   port: Number(process.env.PORT ?? 42069),
   fallback: (req) => {
-    if (sql && new URL(req.url).pathname === '/internal/sql') return sql(req)
+    const url = new URL(req.url)
+    // Self-description for agents and clients, served while syncing too.
+    if (url.pathname === '/' || url.pathname === '/openapi.json') {
+      // Behind a proxy (Railway) the request URL is http://; the public URL is https.
+      const proto = req.headers.get('x-forwarded-proto')?.split(',')[0]?.trim() || url.protocol.slice(0, -1)
+      const spec = openapi(`${proto}://${url.host}`)
+      if (url.pathname === '/openapi.json') return Response.json(spec, { headers: { 'access-control-allow-origin': '*' } })
+      return Response.json({ name: spec.info.title, description: spec.info.description, openapi: '/openapi.json', endpoints: Object.keys(spec.paths) })
+    }
+    if (sql && (url.pathname === '/internal/sql' || url.pathname === '/internal/schema')) return sql(req)
     return indexer.status().liveBuild === null ? notLiveYet() : api.fetch(req)
   },
 })

@@ -2,8 +2,11 @@ import { jsonReplacer } from '@gregskril/evm-indexer/schema'
 import { SQL } from 'bun'
 import { timingSafeEqual } from 'node:crypto'
 
+import { schemaDoc } from './docs'
+
 /**
  * `POST /internal/sql`: run one read-only query, for internal tools. Body `{ "sql": "...", "limit"?: n }`.
+ * `GET /internal/schema`: the tables, columns and gotchas to write those queries (see `docs.ts`).
  *
  * Guards, in order of strength:
  * - Use a Postgres role that can only SELECT (`SQL_DATABASE_URL`). Nothing else stops a superuser from
@@ -16,8 +19,15 @@ import { timingSafeEqual } from 'node:crypto'
 const DEFAULT_LIMIT = 1000
 const MAX_LIMIT = 10_000
 const TIMEOUT_MS = 10_000
+/** A build instance whose heartbeat is newer than this is running. */
+const HEARTBEAT_FRESH_MS = 5 * 60_000
 
-export type SqlOptions = { url: string; apiKey: string; schema?: string; timeoutMs?: number }
+export type SqlOptions = {
+  url: string
+  apiKey: string
+  schema?: string
+  timeoutMs?: number
+}
 
 function keyMatches(given: string | null | undefined, expected: string) {
   if (!given) return false
@@ -41,8 +51,39 @@ export function createSqlHandler(opts: SqlOptions) {
   const pool = new SQL({ url: opts.url, max: 2, idleTimeout: 60, prepare: false })
   const timeoutMs = opts.timeoutMs ?? TIMEOUT_MS
 
+  /**
+   * `GET /internal/schema`: the data dictionary, with which tables have a view (are live) right now and
+   * which instances are live and building. Read from the database, not this process, since the process
+   * serving the API is usually the old live one while a new build replays elsewhere.
+   */
+  async function describe(): Promise<Response> {
+    const pgSchema = opts.schema ?? 'public'
+    const [views, live, building] = await pool.begin(async (tx) => {
+      await tx`SELECT set_config('search_path', ${pgSchema}, true)`
+      return Promise.all([
+        // pg_views, unlike information_schema, lists views the role has no privilege on.
+        tx`SELECT viewname FROM pg_views WHERE schemaname = ${pgSchema}`,
+        tx`SELECT value FROM _meta WHERE key = 'live_build'`,
+        tx`SELECT id FROM _builds WHERE heartbeat_at > ${Date.now() - HEARTBEAT_FRESH_MS} ORDER BY started_at`,
+      ])
+    })
+    const liveBuild: string | null = live[0]?.value ?? null
+    return json(
+      schemaDoc({
+        liveBuild,
+        building: [...building].map((r: { id: string }) => r.id).filter((id) => id !== liveBuild),
+        pgSchema,
+        views: new Set([...views].map((r: { viewname: string }) => r.viewname)),
+      }),
+    )
+  }
+
   return async function handle(req: Request): Promise<Response> {
     if (!keyMatches(requestKey(req), opts.apiKey)) return json({ error: 'Unauthorized' }, 401)
+    if (new URL(req.url).pathname === '/internal/schema') {
+      if (req.method !== 'GET') return json({ error: 'Use GET' }, 405)
+      return describe().catch((e: any) => json({ error: e?.message ?? String(e) }, 500))
+    }
     if (req.method !== 'POST') return json({ error: 'Use POST' }, 405)
 
     let body: { sql?: unknown; limit?: unknown }
