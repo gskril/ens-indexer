@@ -176,7 +176,7 @@ const sorting = [
   q('orderBy', 'Sort column.', { type: 'string', enum: ['createdAt', 'expiresAt'], default: 'createdAt' }),
   q('order', 'Sort direction.', { type: 'string', enum: ['asc', 'desc'], default: 'desc' }),
 ]
-const notLive = err('The index is still syncing and not live yet. See /status.')
+const notLive = err('The index is still syncing, or the live build doesn\'t have this table yet. See /status.')
 
 export function openapi(serverUrl?: string) {
   const nameRow = rowSchema('name')
