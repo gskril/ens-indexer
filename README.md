@@ -53,6 +53,7 @@ Deploys are zero-downtime on Postgres. A new build replays cached logs into its 
 
 | Endpoint | Description |
 | --- | --- |
+| `GET /openapi.json` | OpenAPI 3 spec for every endpoint below, including the internal ones. `GET /` links to it. Start here (agents too). |
 | `GET /name/:name` | A name by its full name, e.g. `/name/nick.eth`, with its `metadata` and `parent` row. Covers ENSv1 and ENSv2. The name is normalized (ENSIP-15) before lookup, and returns 400 if it can't be. |
 | `GET /node/:node` | A name by its namehash, with its `metadata` and `parent` row. |
 | `GET /names` | List names, each with its `metadata`. Filters: `owner` (ENSv1 registry or NameWrapper owner), `parent` (namehash). Sorting: `orderBy=createdAt\|expiresAt`, `order=asc\|desc`. Paging: `limit` (max 1000), `offset`. |
@@ -74,6 +75,8 @@ Labels are stored as registered, like the ENS subgraph: names aren't normalized 
 ```bash
 curl -X POST $HOST/internal/sql -H "x-api-key: $SQL_API_KEY" -d '{"sql": "SELECT name FROM name ORDER BY length(name) DESC", "limit": 10}'
 ```
+
+`GET /internal/schema` (same key) describes what to query: each table with its columns, types and a one-line description, whether its view is live, the live and building instances, and gotchas (quoting camelCase identifiers, per-build tables, the ENSv2 graveyard owner, the grace period, `[labelhash]` labels, unnormalized names). The structure comes from `src/schema.ts`, and the descriptions live in `src/docs.ts`, where the type checker requires one for every column.
 
 Returns `{ rows, rowCount, truncated, ms }`. `limit` defaults to 1000 (max 10000). The query runs as a subquery of `SELECT * FROM (...) LIMIT n`, so it must be a single `SELECT` (or `WITH ... SELECT`), in a `READ ONLY` transaction with a 10s statement timeout, on a pool of 2 connections. Also set `SQL_DATABASE_URL` to a `SELECT`-only role: a superuser can still call functions such as `pg_terminate_backend` in a read-only transaction.
 

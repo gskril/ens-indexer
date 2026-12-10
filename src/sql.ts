@@ -2,8 +2,11 @@ import { jsonReplacer } from '@gregskril/evm-indexer/schema'
 import { SQL } from 'bun'
 import { timingSafeEqual } from 'node:crypto'
 
+import { type LiveState, schemaDoc } from './docs'
+
 /**
  * `POST /internal/sql`: run one read-only query, for internal tools. Body `{ "sql": "...", "limit"?: n }`.
+ * `GET /internal/schema`: the tables, columns and gotchas to write those queries (see `docs.ts`).
  *
  * Guards, in order of strength:
  * - Use a Postgres role that can only SELECT (`SQL_DATABASE_URL`). Nothing else stops a superuser from
@@ -17,7 +20,14 @@ const DEFAULT_LIMIT = 1000
 const MAX_LIMIT = 10_000
 const TIMEOUT_MS = 10_000
 
-export type SqlOptions = { url: string; apiKey: string; schema?: string; timeoutMs?: number }
+export type SqlOptions = {
+  url: string
+  apiKey: string
+  schema?: string
+  timeoutMs?: number
+  /** Which instance is live and which one this process is building, for `GET /internal/schema`. */
+  builds?: () => Pick<LiveState, 'liveBuild' | 'building'>
+}
 
 function keyMatches(given: string | null | undefined, expected: string) {
   if (!given) return false
@@ -41,8 +51,20 @@ export function createSqlHandler(opts: SqlOptions) {
   const pool = new SQL({ url: opts.url, max: 2, idleTimeout: 60, prepare: false })
   const timeoutMs = opts.timeoutMs ?? TIMEOUT_MS
 
+  /** `GET /internal/schema`: the data dictionary, with which tables have a view (are live) right now. */
+  async function describe(): Promise<Response> {
+    const rows = await pool`SELECT table_schema AS s, table_name AS t FROM information_schema.views WHERE table_schema = ${opts.schema ?? 'public'}`
+    const views = new Set<string>([...rows].map((r: { t: string }) => r.t))
+    const builds = opts.builds?.() ?? { liveBuild: null, building: null }
+    return json(schemaDoc({ ...builds, pgSchema: opts.schema ?? 'public', views }))
+  }
+
   return async function handle(req: Request): Promise<Response> {
     if (!keyMatches(requestKey(req), opts.apiKey)) return json({ error: 'Unauthorized' }, 401)
+    if (new URL(req.url).pathname === '/internal/schema') {
+      if (req.method !== 'GET') return json({ error: 'Use GET' }, 405)
+      return describe().catch((e: any) => json({ error: e?.message ?? String(e) }, 500))
+    }
     if (req.method !== 'POST') return json({ error: 'Use POST' }, 405)
 
     let body: { sql?: unknown; limit?: unknown }
