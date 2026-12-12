@@ -10,7 +10,7 @@
     "test": "bun test"
   },
   "dependencies": {
-    "@gregskril/evm-indexer": "https://pkg.pr.new/gskril/evm-indexer/@gregskril/evm-indexer@b86f600",
+    "@gregskril/evm-indexer": "https://pkg.pr.new/gskril/evm-indexer/@gregskril/evm-indexer@31f9c96",
     "hono": "^4.13.24",
     "kysely": "^0.29.9",
     "viem": "^2.58.10"
