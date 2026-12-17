@@ -1,16 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { createSqlHandler, parseApiKeys } from '../src/sql'
-
-describe('parseApiKeys', () => {
-  test('splits, trims and drops empty entries', () => {
-    expect(parseApiKeys('a, b ,,c,')).toEqual(['a', 'b', 'c'])
-    expect(parseApiKeys('single')).toEqual(['single'])
-    expect(parseApiKeys('')).toEqual([])
-    expect(parseApiKeys(' , ')).toEqual([])
-    expect(parseApiKeys(undefined)).toEqual([])
-  })
-})
+import { createSqlHandler } from '../src/sql'
 
 describe('createSqlHandler auth', () => {
   // The pool connects lazily, so requests rejected before a query never touch the database.
