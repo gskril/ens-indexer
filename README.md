@@ -43,7 +43,7 @@ RPC_URL=https://ethereum.reth.rs/rpc bun start
 | `PORT` | HTTP port. Default `42069`. |
 | `INDEXER_VERSION` | Bump to force a rebuild when something the build id can't see changes, such as `src/utils.ts` or an ABI. |
 | `STOP_BLOCK` | Stop at this block instead of following the head (benchmarks). |
-| `SQL_API_KEY` | Enables `POST /internal/sql` (see below). Unset, the endpoint doesn't exist. Postgres only. |
+| `SQL_API_KEY` | Enables `POST /internal/sql` (see below). One key, or a comma-separated list (`key-greg,key-enslabs`) so each consumer has its own key to revoke. Every key has the same access. Unset, the endpoint doesn't exist. Postgres only. |
 | `SQL_DATABASE_URL` | Connection string for `/internal/sql`. Point it at a role that can only `SELECT`. Defaults to `DATABASE_URL`. |
 | `START_BACK` | Start every contract this many blocks before the head (local testing with a non-archive RPC). Never set it in production. |
 
@@ -70,7 +70,7 @@ Labels are stored as registered, like the ENS subgraph: names aren't normalized 
 
 ### Internal SQL
 
-`POST /internal/sql` runs one read-only query, for internal tools. It's enabled by `SQL_API_KEY` and takes the key in `x-api-key` or `Authorization: Bearer`.
+`POST /internal/sql` runs one read-only query, for internal tools. It's enabled by `SQL_API_KEY` and takes the key (any one of the comma-separated keys) in `x-api-key` or `Authorization: Bearer`. To revoke a consumer, remove its key from the list and redeploy. Agents can use [`skills/ens-sql/SKILL.md`](./skills/ens-sql/SKILL.md).
 
 ```bash
 curl -X POST $HOST/internal/sql -H "x-api-key: $SQL_API_KEY" -d '{"sql": "SELECT name FROM name ORDER BY length(name) DESC", "limit": 10}'

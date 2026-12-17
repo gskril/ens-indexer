@@ -9,18 +9,20 @@ import './handlers/v2Registry'
 import { createApi } from './api'
 import { openapi } from './docs'
 import { indexer } from './indexer'
-import { createSqlHandler } from './sql'
+import { createSqlHandler, parseApiKeys } from './sql'
 
 const api = createApi(() => indexer.db)
 
 // Internal read-only SQL, enabled by SQL_API_KEY on Postgres. It answers while syncing too,
-// so build tables can be inspected before the first go-live.
+// so build tables can be inspected before the first go-live. SQL_API_KEY takes a comma-separated
+// list, so each team can get its own key and lose it without rotating the others.
 const sqlUrl = process.env.SQL_DATABASE_URL || process.env.DATABASE_URL
+const sqlKeys = parseApiKeys(process.env.SQL_API_KEY)
 const sql =
-  process.env.SQL_API_KEY && sqlUrl && /^postgres(ql)?:\/\//.test(sqlUrl)
+  sqlKeys.length > 0 && sqlUrl && /^postgres(ql)?:\/\//.test(sqlUrl)
     ? createSqlHandler({
         url: sqlUrl,
-        apiKey: process.env.SQL_API_KEY,
+        apiKeys: sqlKeys,
         schema: process.env.DATABASE_SCHEMA,
       })
     : null

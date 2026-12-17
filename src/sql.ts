@@ -24,16 +24,27 @@ const HEARTBEAT_FRESH_MS = 5 * 60_000
 
 export type SqlOptions = {
   url: string
-  apiKey: string
+  /** Accepted keys. Any one of them grants full access; there are no per-key permissions. */
+  apiKeys: string[]
   schema?: string
   timeoutMs?: number
 }
 
-function keyMatches(given: string | null | undefined, expected: string) {
+function keyMatches(given: string | null | undefined, expected: string[]) {
   if (!given) return false
   const a = Buffer.from(given)
-  const b = Buffer.from(expected)
-  return a.length === b.length && timingSafeEqual(a, b)
+  // Check every key, without stopping at the first match.
+  let ok = false
+  for (const key of expected) {
+    const b = Buffer.from(key)
+    if (a.length === b.length && timingSafeEqual(a, b)) ok = true
+  }
+  return ok
+}
+
+/** `SQL_API_KEY` as a list: comma-separated, whitespace trimmed, empty entries dropped. */
+export function parseApiKeys(value: string | undefined): string[] {
+  return (value ?? '').split(',').map((k) => k.trim()).filter(Boolean)
 }
 
 /** The API key from `x-api-key` or `Authorization: Bearer <key>`. */
@@ -46,6 +57,7 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body, jsonReplacer), { status, headers: { 'content-type': 'application/json' } })
 
 export function createSqlHandler(opts: SqlOptions) {
+  if (opts.apiKeys.length === 0) throw new Error('createSqlHandler needs at least one API key')
   // A small pool of its own, so slow ad-hoc queries can't starve the indexer's pool.
   // `prepare: false`: queries are one-off, so don't cache a named statement for each.
   const pool = new SQL({ url: opts.url, max: 2, idleTimeout: 60, prepare: false })
@@ -79,7 +91,7 @@ export function createSqlHandler(opts: SqlOptions) {
   }
 
   return async function handle(req: Request): Promise<Response> {
-    if (!keyMatches(requestKey(req), opts.apiKey)) return json({ error: 'Unauthorized' }, 401)
+    if (!keyMatches(requestKey(req), opts.apiKeys)) return json({ error: 'Unauthorized' }, 401)
     if (new URL(req.url).pathname === '/internal/schema') {
       if (req.method !== 'GET') return json({ error: 'Use GET' }, 405)
       return describe().catch((e: any) => json({ error: e?.message ?? String(e) }, 500))
