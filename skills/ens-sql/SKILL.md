@@ -1,11 +1,11 @@
 ---
 name: ens-sql
-description: Answer analytics questions about ENS names on Ethereum mainnet (ENSv2 migrations, .eth registrations, expiries, owners, wrapped names, subnames, ENSv2 registries) by writing read-only SQL against the ENS indexer's internal endpoint. Use when someone asks for ENS counts, trends, top-N lists, per-day series, or a lookup the public ENS indexer endpoints don't cover. Needs ENS_INDEXER_URL and ENS_SQL_API_KEY.
+description: Answer analytics questions about ENS names on Ethereum mainnet (ENSv2 migrations, .eth registrations, expiries, owners, wrapped names, subnames, ENSv2 registries) by writing read-only SQL against Greg's ENS indexer (gskril/ens-indexer) internal endpoint. Use when someone asks for ENS counts, trends, top-N lists, per-day series, or a lookup its public endpoints don't cover. Needs ENS_INDEXER_URL and ENS_SQL_API_KEY.
 ---
 
-# ENS indexer SQL
+# Greg's ENS indexer SQL
 
-The ENS indexer (github.com/gskril/ens-indexer) indexes ENSv1 and ENSv2 on Ethereum mainnet into Postgres. It exposes one read-only SQL endpoint for internal analytics. Use it to turn a plain-language question into a query, run it, and report the answer with the SQL you used.
+Greg's ENS indexer (github.com/gskril/ens-indexer) indexes ENSv1 and ENSv2 on Ethereum mainnet into Postgres. It isn't the ENS subgraph, ENSNode, or another ENS indexer: their schemas and endpoints differ, so don't mix in queries or docs written for them. It exposes one read-only SQL endpoint for internal analytics. Use it to turn a plain-language question into a query, run it, and report the answer with the SQL you used.
 
 ## Setup
 
@@ -13,7 +13,7 @@ You need two values. Ask the person for them if they are not set, and never prin
 
 | Variable | What it is |
 | --- | --- |
-| `ENS_INDEXER_URL` | Base URL of the indexer, no trailing slash, e.g. `https://ens-indexer.example.com`. |
+| `ENS_INDEXER_URL` | Base URL of Greg's ENS indexer, no trailing slash, e.g. `https://ens-indexer.example.com`. |
 | `ENS_SQL_API_KEY` | Your team's API key. Send it as `x-api-key: <key>` or `Authorization: Bearer <key>`. |
 
 Check that both work before writing queries:
