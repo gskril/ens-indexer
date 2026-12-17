@@ -1,6 +1,6 @@
 ---
 name: ens-sql
-description: Answer analytics questions about ENS names on Ethereum mainnet (ENSv2 migrations, .eth registrations, expiries, owners, wrapped names, subnames, ENSv2 registries) by writing read-only SQL against Greg's ENS indexer (gskril/ens-indexer) internal endpoint. Use when someone asks for ENS counts, trends, top-N lists, per-day series, or a lookup its public endpoints don't cover. Needs ENS_INDEXER_URL and ENS_SQL_API_KEY.
+description: Answer analytics questions about ENS names on Ethereum mainnet (ENSv2 migrations, .eth registrations, expiries, owners, wrapped names, subnames, ENSv2 registries) by writing read-only SQL against Greg's ENS indexer (gskril/ens-indexer) internal endpoint. Use when someone asks for ENS counts, trends, top-N lists, per-day series, or a lookup its public endpoints don't cover. Needs ENS_SQL_API_KEY.
 ---
 
 # Greg's ENS indexer SQL
@@ -9,16 +9,17 @@ Greg's ENS indexer (github.com/gskril/ens-indexer) indexes ENSv1 and ENSv2 on Et
 
 ## Setup
 
-You need two values. Ask the person for them if they are not set, and never print the key or commit it.
+You need an API key. Ask the person for it if it isn't set, and never print the key or commit it.
 
 | Variable | What it is |
 | --- | --- |
-| `ENS_INDEXER_URL` | Base URL of Greg's ENS indexer, no trailing slash, e.g. `https://ens-indexer.example.com`. |
-| `ENS_SQL_API_KEY` | Your team's API key. Send it as `x-api-key: <key>` or `Authorization: Bearer <key>`. |
+| `ENS_SQL_API_KEY` | Required. Your team's API key. Send it as `x-api-key: <key>` or `Authorization: Bearer <key>`. |
+| `ENS_INDEXER_URL` | Optional. Base URL of Greg's ENS indexer, no trailing slash. Defaults to the production deployment, `https://ens-indexer-production.up.railway.app`. Override it only to point at another deployment. |
 
-Check that both work before writing queries:
+Set the default, then check that both work before writing queries:
 
 ```bash
+export ENS_INDEXER_URL="${ENS_INDEXER_URL:-https://ens-indexer-production.up.railway.app}"
 curl -s "$ENS_INDEXER_URL/status" | head -c 400          # public: sync status and lag
 curl -s -H "x-api-key: $ENS_SQL_API_KEY" "$ENS_INDEXER_URL/internal/schema" | head -c 400
 ```
