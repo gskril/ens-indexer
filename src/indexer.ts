@@ -97,6 +97,7 @@ export const indexer = createIndexer({
       chain: 'mainnet',
       startBlock: start(ENSV2.ethRegistryStartBlock),
       factory: {
+        liveTopicOnly: true,
         address: ENSV2.ethRegistry,
         event: getAbiItem({ abi: ENSv2RegistryAbi, name: 'SubregistryUpdated' }),
         parameter: 'subregistry',
